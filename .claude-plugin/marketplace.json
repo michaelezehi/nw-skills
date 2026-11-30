@@ -73,6 +73,12 @@
       "source": "./mods/callouts",
       "description": "Makes what needs you impossible to miss: action, question and input blocks in a reply draw as bright yellow cards with a flag and stay pinned above the prompt with buttons or a field to answer; done blocks draw as a finished banner",
       "category": "productivity"
+    },
+    {
+      "name": "tracker",
+      "source": "./mods/tracker",
+      "description": "A ```tracker fence in a reply drawn as a progress card: count pill, gradient bar, numbered steps with badges, a click opens a step's detail",
+      "category": "productivity"
     }
   ]
 }

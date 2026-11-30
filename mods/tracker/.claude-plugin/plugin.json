@@ -1,0 +1,9 @@
+{
+  "name": "tracker",
+  "version": "0.1.0",
+  "description": "Draws a ```tracker fence as a progress card: title and count pill, gradient bar, metric line, numbered steps with badges, and a click to open each step's detail",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Michael Ezehi"
+  }
+}

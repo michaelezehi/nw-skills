@@ -131,6 +131,7 @@ claude plugin install savvy-progress@nw-skills
 | [`turn-chime`](mods/turn-chime/hooks/register.tsx) | A toast and a chime when a turn that ran a minute or longer finishes. | Original |
 | [`readout`](mods/readout/hooks/register.tsx) | Folds two or more `**label:** text` lines in a reply into bordered cards: a coloured chip and the first sentence, a click opens the rest and turns the other cards zinc, failures get a warning icon and a red border. | Original |
 | [`paste-view`](mods/paste-view/hooks/register.tsx) | A log pasted into a prompt draws as a card with its kind, line and error counts, coloured lines and the middle folded; your words sit under it as a chat line with a cyan bar. Bash output lines take error and warning colours, a strip lifts out errors hidden in the fold with the exit code, and task and agent notices draw as one row with a status bar. | Original |
+| [`tracker`](mods/tracker/hooks/register.tsx) | Draws a fence tagged `tracker` as a progress card: a title with a status dot and a count pill, a gradient bar, a metric line, then numbered steps split by dashed rules with badge pills. A click on a step opens its detail line. | Original |
 
 The skills and commands report to the progress panel by the rules in [`references/progress-panel.md`](references/progress-panel.md). Copy it to `~/.claude/references/`. Without savvy-progress installed they skip it.
 

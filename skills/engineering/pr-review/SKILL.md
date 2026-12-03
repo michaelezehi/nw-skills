@@ -116,9 +116,16 @@ Handle dependencies safely inside `../wt-pr-<n>`:
 
 Read the linked ticket's acceptance criteria (GitHub Issue, Linear, Jira, or whatever tracker the project uses; if unreachable or none exists, say so and use the PR body) plus each change the PR body claims. Every checklist item gets a Pass or Fail with evidence.
 
-### 3b. Run the tests
+### 3b. Run every check locally
 
-Run the test suite (and typecheck/lint if fast) for every package or module the PR touches, from inside the worktree. Report failing tests by name. CI and build failures are the author's to fix: list them, never debug them.
+Run every check locally inside the worktree for every package or module the PR touches: tests, typecheck, lint, and each step the repo's CI and task runner define. A green CI run never stands in for a local run, and "slow" is no reason to skip one.
+
+- Read the CI workflow files and the task runner (`Makefile`, `package.json` scripts, `justfile`, pre-commit config) and run each step they define: format, typecheck or validate, lint, security scan, tests.
+- Use the toolchain versions the repo pins (`required_version`, `.nvmrc`, `.tool-versions`, `packageManager`, the CI workflow's `*_version` inputs). When the local version differs, install the pinned one with the version manager (`tfenv`, `fnm`/`nvm`, `uv`, `asdf`) or the release binary into the scratchpad with its checksum checked. Never run on a different version, and never cite CI instead.
+- Reproduce state or deploy claims locally too: a throwaway config with local state on the pinned version (for example `terraform_data` to show an address change plans a destroy).
+- Before a finding carries a `suggestion`, apply it to a scratch copy and run the same checks on it.
+
+Report failing tests by name. CI and build failures are the author's to fix: list them, never debug them.
 
 ### 3c. Run the app
 
@@ -279,7 +286,7 @@ Field rules:
 
 ## Step 7: Show the terminal report
 
-**No report without Step 3.** If the app or tests were not run, the review is not finished: say so rather than reporting.
+**No report without Step 3.** If the app or the checks were not run locally on the pinned toolchain, the review is not finished: say so rather than reporting. CI results alone do not count.
 
 Show the terminal report in **this exact layout** with no extra prose around it:
 

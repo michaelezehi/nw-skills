@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 /**
- * Validate diff anchors and post an approved GitHub PR review from /tmp/pr-<n>-review.json.
+ * Validate diff anchors and post a GitHub PR review from /tmp/pr-<n>-review.json.
+ * With no inline comments and no open review thread, it approves and adds a 👍
+ * reaction by default; pass --no-approve to post a plain comment instead.
  * Usage:
  *   node post-review.mjs <PR URL or number> /tmp/pr-N-review.json --only F1,F2 --dry-run
  *   node post-review.mjs <PR URL or number> /tmp/pr-N-review.json --only F1,F2
- *   node post-review.mjs <PR URL or number> /tmp/pr-N-review.json --approve
+ *   node post-review.mjs <PR URL or number> /tmp/pr-N-review.json
  */
 
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 function parseArgs(argv) {
-  const args = { pr: null, file: null, only: null, dryRun: false, approve: false, repo: null };
+  const args = { pr: null, file: null, only: null, dryRun: false, noApprove: false, repo: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--only' && argv[i + 1]) {
@@ -21,8 +23,8 @@ function parseArgs(argv) {
         .filter(Boolean);
     } else if (a === '--dry-run') {
       args.dryRun = true;
-    } else if (a === '--approve') {
-      args.approve = true;
+    } else if (a === '--no-approve') {
+      args.noApprove = true;
     } else if (a === '--repo' && argv[i + 1]) {
       args.repo = argv[++i];
     } else if (!a.startsWith('-')) {
@@ -114,7 +116,7 @@ function formatBody(comment) {
 function main() {
   const args = parseArgs(process.argv.slice(2));
   if (!args.pr || !args.file) {
-    console.error('Usage: node post-review.mjs <PR> <findings.json> [--only F1,F2] [--dry-run] [--approve]');
+    console.error('Usage: node post-review.mjs <PR> <findings.json> [--only F1,F2] [--dry-run] [--no-approve]');
     process.exit(2);
   }
 
@@ -138,7 +140,7 @@ function main() {
       console.error(`Unknown finding IDs: ${missing.join(', ')}`);
       process.exit(1);
     }
-  } else if (!args.approve) {
+  } else {
     selected = allComments.filter((c) => (c.scope || 'in') === 'in');
   }
 
@@ -190,13 +192,9 @@ function main() {
   }
 
   let event = 'COMMENT';
-  if (args.approve) {
-    if (inlineComments.length > 0) {
-      console.error('Refusing to APPROVE when inline findings are selected.');
-      process.exit(1);
-    }
+  if (inlineComments.length === 0 && !args.noApprove) {
     if (openCount > 0) {
-      console.error(`Refusing to APPROVE: ${openCount} review thread(s) are still unresolved and not outdated.`);
+      console.error(`Not approving: ${openCount} review thread(s) are still unresolved and not outdated. Pass --no-approve to post a comment instead.`);
       process.exit(1);
     }
     event = 'APPROVE';

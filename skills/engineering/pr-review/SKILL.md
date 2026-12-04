@@ -1,12 +1,12 @@
 ---
 name: pr-review
-description: "Reviews any GitHub pull request with due diligence: checks it out in an isolated git worktree, runs its tests and the running app, proves bug fixes with base reproduction and revert checks, deduplicates against automated review bots, renders an optional HTML report, and posts only findings the user approves. Use on /pr-review with a PR URL or number, plus optional --html and --comment flags."
+description: "Reviews any GitHub pull request with due diligence: checks it out in a git worktree, runs its tests and app, proves bug fixes with base reproduction and revert checks, deduplicates against automated review bots, renders an optional HTML report, posts only findings the user picks and approves a clean PR. Use on /pr-review with a PR URL or number, plus optional --html and --comment flags."
 argument-hint: "<PR URL or number> [--html] [--comment]"
 ---
 
 # pr-review: evidence-backed GitHub PR review
 
-Review a GitHub pull request in any repository with due diligence. Every finding in the report carries reproducible proof. Nothing is posted to GitHub until the user names the finding IDs.
+Review a GitHub pull request in any repository with due diligence. Every finding in the report carries reproducible proof. Nothing is posted to GitHub until the user names the finding IDs. The one exception: a clean review (no in-scope findings, every review thread resolved or outdated) is approved straight away.
 
 When `$ARGUMENTS` holds a GitHub PR URL (`.../pull/<n>`) or a bare PR number, review that PR. Never repeat what an automated review bot (such as GitHub Copilot) has already said on the PR. A code-only `/code-review` only reads code: any finding from it in the conversation stays unverified until this workflow reproduces it.
 
@@ -24,7 +24,7 @@ When `$ARGUMENTS` holds a GitHub PR URL (`.../pull/<n>`) or a bare PR number, re
   - Before posting, fetch the PR head again and drop any finding whose lines have changed since the review.
 - **Raise only what affects the ticket.** A finding must be in the PR's own files and change what the ticket delivers (it breaks the build, the app's behaviour, or the user-facing output). Anything else (infra, sibling PRs, other flows, process points such as the PR description, nits that do not change behaviour) is **out of scope**: it goes in the findings file with `scope: "out"` and a one-line `reason`, appears only in the `--html` report, and is never posted unless the user picks it.
 - **Never invent a fix; reuse what exists.** Before suggesting a helper, utility, component, or pattern, search the repo for one (`git grep` at the PR head across shared libraries, utils, components, design-system packages, and sibling features). If one exists, the suggestion uses it with its real import path. If none exists, say so in the comment ("no shared X yet; `foo.ts` has a private one"), and name the function to add with the module it belongs in, next to its nearest siblings.
-- **The user decides what gets posted.** Post only the finding IDs the user names (`post F1 F3`). When the user calls a finding normal or wrong, move it to `dismissed` with their reason and do not raise it again.
+- **The user decides what gets posted.** Post only the finding IDs the user names (`post F1 F3`). A clean review needs no pick: approve it by default (Step 9). When the user calls a finding normal or wrong, move it to `dismissed` with their reason and do not raise it again.
 - **Every comment goes through `unslop`.** Before you report or post, run each finding and each PR comment body through the `unslop` skill: one or two plain lines saying what breaks and the fix, nothing else. Never include AI attribution footers (such as "Generated with Claude").
 - **No third-party review bots.** Never call Greptile or CodeRabbit, their CLIs, MCP servers, or skills, even when they are installed.
 
@@ -41,7 +41,7 @@ Three zero-dependency Node scripts ship alongside this skill (resolve `<skill-di
 
 - `<skill-dir>/scripts/pr-bot-findings.mjs`: fetches automated review bot threads and review passes from GitHub via `gh`.
 - `<skill-dir>/scripts/review-report.mjs`: renders `/tmp/pr-<n>-review.json` into a self-contained HTML report at `/tmp/pr-<n>-review.html` and opens it.
-- `<skill-dir>/scripts/post-review.mjs`: validates diff anchors, supports `--only` and `--dry-run`, and posts the approved review via `gh`.
+- `<skill-dir>/scripts/post-review.mjs`: validates diff anchors, supports `--only`, `--dry-run` and `--no-approve`, and posts the review via `gh`. With no inline comments it approves by default.
 
 ---
 
@@ -317,6 +317,8 @@ Out of scope: F3 <title> · F4 <title> ... (details in `--html`)
 Reply `post F1 F2` to post as **<gh user>**. Nothing is posted until you do.
 ```
 
+When the review is clean (no in-scope findings, every review thread resolved or outdated), replace the last line with `Approved as **<gh user>**: <review URL>` and post the approval before showing the report (Step 9).
+
 Omit the `Out of scope:` line when there are none. Stop the dev server and remove the worktree (`git worktree remove ../wt-pr-<n>`) once the user has picked what to post (or declined).
 
 ---
@@ -356,12 +358,13 @@ Do not edit code. Prepare the review and wait for the user's pick.
    node <skill-dir>/scripts/post-review.mjs <PR> /tmp/pr-<n>-review.json --only F1,F2 --dry-run
    ```
    This verifies the PR head has not changed the anchored lines and every anchor sits on a changed line in the PR diff. Fix any anchor it rejects. An out-of-scope finding on a file outside the diff cannot go inline; if the user picks one, add it to `summary` instead.
-2. **Wait for the user's pick.** A review is public. Post only after the user names the IDs (e.g. `post F1 F2`, or `approve` when zero findings and all threads are resolved/outdated).
+2. **Clean review: approve by default.** With zero in-scope findings and every review thread resolved or outdated, run the script with no `--only` straight away; it posts `APPROVE` with "LGTM 👍" and a 👍 reaction. Out-of-scope findings are not posted. Do not wait for a pick.
+   **Otherwise, wait for the user's pick.** A review is public. Post only after the user names the IDs (e.g. `post F1 F2`). If threads are still open on a PR with no findings, the script refuses to approve; say so and post nothing unless the user asks.
 3. **Post** with the user's chosen IDs, without `--dry-run`:
    ```bash
    node <skill-dir>/scripts/post-review.mjs <PR> /tmp/pr-<n>-review.json --only F1,F2
    ```
-   It posts one `COMMENT` review (or `APPROVE` + 👍 reaction when `--approve` is passed and all review threads are resolved/outdated) as whoever is signed in to `gh` on this machine (`gh api user`). Report the review URL.
+   It posts one `COMMENT` review when inline comments are selected, and `APPROVE` + 👍 reaction when none are and all review threads are resolved or outdated (`--no-approve` posts a plain comment instead), as whoever is signed in to `gh` on this machine (`gh api user`). Report the review URL.
 
 ---
 

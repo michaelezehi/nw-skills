@@ -132,10 +132,11 @@ Before reporting done, verify:
 Do this every run when the Optics MCP server is connected, without being asked. It is connected when a tool named `import_test_suite` is available (in Claude Code `mcp__optics__import_test_suite`; load it with ToolSearch if it is deferred). If the server is listed but needs sign-in, ask for that once with one `[!ACTION]`, then carry on. If there is no Optics server, skip this step and say so in the report.
 
 1. Settle the project: `whoami` returns the connection's default project. With none, call `list_projects` and use the only one, or ask the user which by name. Never guess.
-2. For each feature file, in README order, call `import_test_suite` with `markdown` set to the file's full text and `fileName` set to its name. One call per file, one suite per file. Leave `name` out: the H1 (`ATS: Meeting recording`) is the suite name.
-3. Keep each returned `identifier` and `url`. A result with `deduplicated: true` means the suite already exists from this run; use it and move on.
-4. A refusal that says no test cases were found means a ticket heading or its `**What to verify:**` list is off the template. Fix the file, then send it again. After two refusals on the same file, stop and report it.
-5. More than 20 files: the server takes 20 writes a minute. On a rate-limit refusal wait the `retryAfterSeconds` it returns, then continue.
+2. Settle the product for each variant folder. Projects split their suites by product, and a suite with no product is in no product filter, so the QA team never sees it. Take the valid names from the project (`list_test_suites` with an unknown `product` is refused with the list, for example `HR, Recruit, ERP, Payroll, Base`) and match each variant to one: `erp/` is ERP, `hr/` and `hr-mobile/` are HR, `ats/` and `extension/` are Recruit. A variant no product name fits: ask the user which, with the valid names as options. A project with no products: leave `product` out.
+3. For each feature file, in README order, call `import_test_suite` with `markdown` set to the file's full text and `fileName` set to its name, and `product` set to the variant's product. One call per file, one suite per file. Leave `name` out: the H1 (`ATS: Meeting recording`) is the suite name.
+4. Keep each returned `identifier` and `url`, and check the returned `product` is the one you sent. A result with `deduplicated: true` means the suite already exists from this run; use it and move on. A suite that came back with the wrong product or none, or one imported earlier without it: call `set_test_suite_product` with the suite identifier and the product. If the server has no `product` field or no `set_test_suite_product` tool, say in the report that the suites are unplaced and which product each needs.
+5. A refusal that says no test cases were found means a ticket heading or its `**What to verify:**` list is off the template. Fix the file, then send it again. After two refusals on the same file, stop and report it.
+6. More than 20 files: the server takes 20 writes a minute. On a rate-limit refusal wait the `retryAfterSeconds` it returns, then continue.
 
 Later changes go through the same server: `add_test_cases` appends tickets to a suite, `get_test_suite` returns each check's `checkId`, `set_check_result` records a result, and `create_issue` files the bug a failing check points at.
 
@@ -207,7 +208,7 @@ If `CLAUDE.md` defines banned terms or canonical strings, cover them in the plan
 
 ## Reporting back
 
-When done, say the folder was opened, then output the run folder, then one line per file: its folder and name, its ticket count and P0 count, and its Optics suite identifier and link when step 7 ran, plus the mode.
+When done, say the folder was opened, then output the run folder, then one line per file: its folder and name, its ticket count and P0 count, and its Optics suite identifier, product and link when step 7 ran, plus the mode.
 
 Examples:
 > Written to `_r&d/qa/role-registrations/05-12/18-09/`, high-level mode. Re-run with `-v` for the detailed version.
@@ -215,6 +216,6 @@ Examples:
 > - `web/investor-registration.md`: 4 tickets, 1 P0
 > - `mobile/founder-registration.md`: 3 tickets, 1 P0
 
-> - `ats/meeting-recording.md`: 6 tickets, 2 P0, APP-TC-22 <suite url>
+> - `ats/meeting-recording.md`: 6 tickets, 2 P0, APP-TC-22 in Recruit <suite url>
 
 Do not paste the document body back into chat.

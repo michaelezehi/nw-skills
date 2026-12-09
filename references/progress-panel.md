@@ -62,6 +62,10 @@ character**, or the panel cannot match the run to the planned row.
 | Mechanical work, check runs | `light` | `savvy-flow:savvy-light` | `sonnet` |
 | Read-only research readers | `medium` | `Explore` | (its own) |
 
+When the driver is Fable it writes design and build work itself, so it
+dispatches only the `light` row, `Explore` readers and the `heavy` row for
+the review finder.
+
 ## Agent types and the panel's look
 
 The panel gives a coloured tier label and a costumed crab only to agent types

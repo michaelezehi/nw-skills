@@ -64,12 +64,16 @@ harness. The driver plans, dispatches, accepts or rejects every returned piece b
 its diff, does the final check itself, and redoes what fails acceptance. Its
 tokens go to driving and checking, never to mechanical leaves.
 
+A Fable driver does the bulk of the work itself: it writes the Design and
+Build phases inline and delegates only the smaller tasks, which are the
+Mechanical tier, read-only research and the Verify pass.
+
 | Tier | `subagent_type` | `model` | Used for |
 |---|---|---|---|
 | Driver | (the session) | the session model | completion condition, phase plan, acceptance of every unit, gap passes, final check, redo of rejected work |
 | Verify | `savvy-flow:savvy-heavy` | `opus` (xhigh effort) | the Step 6 fresh-eyes supervisor, the `/reviewer` finder, any second opinion on a rejected phase. When the driver is below Fable and the harness has `savvy-flow:savvy-fable`, use that |
-| Design | `savvy-flow:savvy-careful` or a specialist | `opus` | phases needing design judgement: schema, API shape, state, auth, migrations, anything touching a Convex boundary |
-| Build | `savvy-flow:savvy-medium` or a specialist | `opus` | implementation inside a decided design |
+| Design | the driver when it is Fable, otherwise `savvy-flow:savvy-careful` or a specialist | `opus` | phases needing design judgement: schema, API shape, state, auth, migrations, anything touching a Convex boundary |
+| Build | the driver when it is Fable, otherwise `savvy-flow:savvy-medium` or a specialist | `opus` | implementation inside a decided design |
 | Mechanical | `savvy-flow:savvy-light` | `sonnet` | rename sweeps, fixture and locale generation, applying one decided pattern across files, running and reporting check commands |
 
 In another harness, map the same tiers onto what it offers. Name the driver

@@ -5,7 +5,7 @@ argument-hint: "[focus] [-v]"
 ---
 # /qa-cases: generate a QA test case document
 
-**Progress panel:** on by default. Before planning, follow `~/.claude/references/progress-panel.md`: load the savvy-progress tools if not loaded, then report this run's steps and sub-agents to the bar. If a bar is already running, carry on with it: add your rows, no second bar, no duplicate rows.
+**Progress panel:** for sub-agent runs or 5 or more steps, follow `~/.claude/references/progress-panel.md`: load the savvy-progress tools if not loaded, then report this run's steps and sub-agents to the bar. If a bar is already running, carry on with it: add your rows, no second bar, no duplicate rows.
 
 Use when the user asks for a QA test plan, test cases for handoff to QA, a regression checklist, or screenshots-to-tests. Output is **one folder per app variant, one file per feature** (see **Split by app variant**), so QA can hand out each feature on its own. With the Optics MCP server connected, each file is also created as a test suite in the project (step 7).
 

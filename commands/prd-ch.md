@@ -35,6 +35,8 @@ A PRD is a document, not an implementation, so the run is bounded:
   Emit `<promise>PRD_COMPLETE</promise>` once at the end so wrappers can
   detect completion.
 
+The steps are the default order. Skip one that does not apply to this task and say which in the summary; the order is fixed only where a step needs an earlier step's output.
+
 ## Step 0: Parse flags, size the job
 
 Flags: `--size S|M|L` · `--html`/`-h` · `--teams`/`-t` · `--worktree`/`-w` ·

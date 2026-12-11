@@ -5,7 +5,7 @@ argument-hint: "[design task] [--image /path/to/ref.png]"
 ---
 # Frontend design in handoff mode
 
-Progress panel: on by default. Before planning, follow `~/.claude/references/progress-panel.md`: load the savvy-progress tools if they are not loaded, then report this run's steps and sub-agents to the bar. If a bar is already running, add your rows to it: no second bar, no duplicate rows.
+Progress panel: for sub-agent runs or 5 or more steps, follow `~/.claude/references/progress-panel.md`: load the savvy-progress tools if they are not loaded, then report this run's steps and sub-agents to the bar. If a bar is already running, add your rows to it: no second bar, no duplicate rows.
 
 ## Task
 

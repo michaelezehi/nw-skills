@@ -29,6 +29,8 @@ A session that wrote the code reads its own intent into it and misses what a str
 - **Review inline, no agent,** when the diff is under about 60 lines of logic, or when this session did not write the code.
 - **Confirm.** You, the driver, check each returned finding by reading the code path. Keep a blocker or gap only with a concrete failure scenario. Drop the rest and say how many were dropped.
 
+The steps are the default order. Skip one that does not apply to this task and say which in the summary; the order is fixed only where a step needs an earlier step's output.
+
 ## Step 0: Find the review skills on this machine
 
 Before reviewing, list the review skills available here and pick the ones that fit the diff.

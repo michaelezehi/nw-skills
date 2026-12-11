@@ -1,6 +1,6 @@
 ---
 name: unslop
-description: Cut AI tells from any writing. Must always apply. Use for every email, UI string, chat reply, commit, PR, PRD, legal draft, deck, SMS, in-app notice, or any other prose a human will read, internal or external.
+description: Cut AI tells from any writing; the one writing gate, with humanizer, one-liner and writing-clearly as references. Use for every email, UI string, chat reply, commit, PR, PRD, legal draft, deck, SMS, in-app notice, or any other prose a human will read, internal or external.
 ---
 
 # Unslop
@@ -102,8 +102,12 @@ Removing patterns is half the job. Sterile, voiceless writing is just as obvious
 31. **Prefer the plain word.** "utilize" becomes "use", "leverage" becomes "use", "facilitate" becomes "help", "numerous" becomes "many", "in the event that" becomes "if". The fancier synonym is rarely clearer.
 32. **Mannered prose.** Metaphor or flourish standing in for a plain statement. "A dial worth turning" is "a parameter worth varying". "The pipeline breathes easier" is "the pipeline runs 40% faster". "Where the rubber meets the road" is "in production". If the image has to be decoded back into a fact, write the fact.
 
-## Companion
+## One writing gate
 
-`writing-clearly-and-concisely` is Strunk (what to do). This skill is the gate
-(what must not ship). Run both when the prose is long. Never ship unslop fails
-because Strunk passed.
+This is the only writing skill that needs to load by default. Read the others when the text calls for them:
+
+- `humanizer` for AI cadence in longer prose.
+- `writing-clearly-and-concisely` for active voice and cutting needless words.
+- `one-liner` for UI labels and one-line hints.
+
+A draft that fails this skill does not ship, whatever the other passes say.

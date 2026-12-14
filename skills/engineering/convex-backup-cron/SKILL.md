@@ -10,6 +10,8 @@ disable-model-invocation: true
 ---
 # /convex-backup-cron: install a prod backup cron for Convex + DO Spaces
 
+> **Fleet default (2026-12):** On shared Scaleway/Hostinger servers that already run `/opt/convex-backups/tool` (source: `founder-x/scripts/backup/`), register new projects by adding one `chmod 600` file at `/etc/convex-backups/<project>-prod.env` and running `bash /opt/convex-backups/tool/install.sh` instead of writing a bespoke script. Every backup MUST be client-side `OPTICBK1` RSA-4096 encrypted (`BACKUP_PUBLIC_KEY_FILE=/etc/convex-backups/optic-backup-public.pem`, private ACL, never plaintext), use streaming encryption, and use tiered retention (`BACKUP_KEEP_HOURS=24`, `BACKUP_KEEP_DAYS=14`, keeping all 6h snapshots for 24h plus 1 newest daily snapshot for 14 days so obsolete intra-day backups never stack). Nightly `.env` backups run via `/etc/cron.d/env-backup-offsite` across all `/opt/*/.env*` and `/etc/convex-backups/*.env` files.
+
 You're installing an automatic backup cron into the user's current project. The pattern: every 6 hours, snapshot Convex prod data plus critical droplet state, upload to a DigitalOcean Spaces bucket under `backups/<UTC-iso>/`, and prune to the latest N folders. (Convex Pro's built-in dashboard backups are daily/weekly with 7/14-day retention; this cron covers what those don't: 4x-daily frequency, your own bucket + retention policy, and droplet state.)
 
 ## When this skill applies

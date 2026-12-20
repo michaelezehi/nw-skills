@@ -29,7 +29,7 @@ Copy any folder under `skills/<category>/` into `~/.claude/skills/`, and any fil
 
 Several skills point at `~/.claude/skills/unlazy/scripts/gate-check.mjs` and `~/.claude/skills/unslop/SKILL.md`. Install unlazy and unslop first if you take only a few.
 
-## Skills (50)
+## Skills (51)
 
 ### Engineering
 
@@ -60,6 +60,7 @@ Several skills point at `~/.claude/skills/unlazy/scripts/gate-check.mjs` and `~/
 | Skill | What it does | Origin |
 |---|---|---|
 | [`apple-design`](skills/design/apple-design/SKILL.md) | Apple's approach to interface design and fluid, physical motion, translated for the web. | Modified from [emilkowalski/skill](https://github.com/emilkowalski/skill) |
+| [`awsome-video`](skills/design/awsome-video/SKILL.md) | Studio-agency video director skill combining anti-slide laws, 16 film frameworks, a 3-second thumb-stop proof gate, and 6 production engines (Three.js PBR/bloom, living UI GSAP/HyperFrames, Vox collage, procedural painting/SVG, live-action Muse 2 hybrids, and Remotion Shotcraft). | Original, synthesized from 11 security-audited open-source repos |
 | [`brandkit`](skills/design/brandkit/SKILL.md) | Premium brand-kit image generation skill for creating high-end brand-guidelines boards, logo systems, identity decks, and visual-world presentations. | Modified from [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) |
 | [`click-burst`](skills/design/click-burst/SKILL.md) | Adds a performant click-triggered full-viewport color burst transition (scale + opacity only, no animated blur). | Original |
 | [`design-taste-frontend`](skills/design/design-taste-frontend/SKILL.md) | Anti-slop frontend rules for LANDING PAGES, PORTFOLIOS, and MARKETING REDESIGNS: reads the brief, infers direction, ships interfaces that do not look templated, with... | Modified from [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) |

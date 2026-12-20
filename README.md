@@ -29,7 +29,7 @@ Copy any folder under `skills/<category>/` into `~/.claude/skills/`, and any fil
 
 Several skills point at `~/.claude/skills/unlazy/scripts/gate-check.mjs` and `~/.claude/skills/unslop/SKILL.md`. Install unlazy and unslop first if you take only a few.
 
-## Skills (51)
+## Skills (52)
 
 ### Engineering
 
@@ -54,6 +54,7 @@ Several skills point at `~/.claude/skills/unlazy/scripts/gate-check.mjs` and `~/
 | [`unlazy`](skills/engineering/unlazy/SKILL.md) | Anti-laziness execution discipline, required on every task sized L or XL (the /prd-ch scale) and run on request for anything smaller. | Modified from [Leonxlnx/unlazy](https://github.com/Leonxlnx/unlazy) |
 | [`vercel-react-best-practices`](skills/engineering/vercel-react-best-practices/SKILL.md) | React and Next.js performance optimization guidelines from Vercel Engineering. | Modified from [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills) |
 | [`walkthrough`](skills/engineering/walkthrough/SKILL.md) | Add a guided walkthrough to any web app, one story per user role plus feature stories: a story bar with arrow keys and a story picker, a focus light on the one control each step is about, a journey reader that moves clear of what it explains with "show me how to get there", split prompt cards, a spoken narrator the viewer can mute (also added to an existing tour), and an optional demo tier... | Original |
+| [`waterfall-control`](skills/engineering/waterfall-control/SKILL.md) | Wire a voice-driven visual browser copilot into any HTML or web app using a Rust oxc capture CLI, Rust-to-WASM guardrail core, Shadow DOM Top Layer cursor, and confirmation-gated voice FSM. | Original |
 
 ### Design and frontend
 

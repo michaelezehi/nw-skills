@@ -91,6 +91,27 @@ Buttons can look small but need large touch targets (44px minimum). Use padding 
 }
 ```
 
+### Concentric Border Radii
+
+Giving a nested element the same `border-radius` as its parent makes the gap swell at the corners. Match their centres by subtracting the parent's padding and border width, clamped at zero:
+
+```css
+.card {
+  --outer-radius: 24px;
+  --gap: 8px;
+  --border: 1px;
+  border-radius: var(--outer-radius);
+  padding: var(--gap);
+  border: var(--border) solid var(--color-border);
+}
+
+.card-child {
+  border-radius: max(0px, calc(var(--outer-radius) - var(--gap) - var(--border)));
+}
+```
+
+Once the gap exceeds the outer radius, the inner corner naturally drops to `0px`.
+
 ## Depth & Elevation
 
 Create semantic z-index scales (dropdown → sticky → modal-backdrop → modal → toast → tooltip) instead of arbitrary numbers. For shadows, create a consistent elevation scale (sm → md → lg → xl). **Key insight**: Shadows should be subtle; if you can clearly see it, it's probably too strong.

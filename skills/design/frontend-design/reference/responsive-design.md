@@ -98,6 +98,8 @@ The user checks the running app on real devices. Your check is a read of the cod
 - **Tables and code**: wide content scrolls inside its own wrapper.
 - **One-line strings**: for each label, button, nav item, stat and meta row that must not wrap, add up the widths it shares a row with at each breakpoint. If the sum can exceed the container, fix the cause (a `max-width` cap, a narrow track, a greedy sibling) or plan the break.
 - **Viewport height**: `min-h-[100dvh]`, never `h-screen`, so the mobile browser bar does not cut the content.
+- **Input font size**: `<input>`, `<select>` and `<textarea>` are at least `16px` (`1rem`) on mobile to prevent iOS Safari auto-zoom on focus.
+- **Media dimensions**: every `<img>` and video container sets explicit `width`/`height` or `aspect-ratio` so images never trigger layout shift (CLS).
 - **Every multi-column layout** declares what happens below 768 px in the same component.
 - **Hover**: nothing works by hover alone; hover styles sit inside `@media (hover: hover)`.
 

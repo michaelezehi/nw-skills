@@ -17,6 +17,8 @@ This skill decides how every interface you ship looks. `fed`, `/fed`, `--fd` and
 
 They hold on every track and outrank every companion skill. Project rules (the project `CLAUDE.md`, `DESIGN.md`) can add to them, never relax them.
 
+- Minimal-level detail and always-on writing gate: sparse screens, less text, higher signal, one clear ask per step, 1 to 3 word labels, one-line plain hints max, no stacked badge piles, no rail tip cards, no redundant subtitles, and no filler paragraphs. Pass every string through `unslop` + `humanizer` + `writing-clearly-and-concisely` + `one-liner`.
+- Anti-slop visual ban: no card inside a card (separate internal rows with dashed or hairline dividers), no emoji used as UI icons (use real icons), no decorative or meaningless badges, no gratuitous gradient glows or radial blobs, and no infinite looping animations (`animate-pulse`, floating or bouncing loops) outside active loading states.
 - Copy, in the UI, in code comments and in your report: no em or en dash, and no hyphen or parentheses standing in for one; split the sentence or use a comma. Compound hyphens (`read-only`) and CLI flags stay. Straight quotes, sentence-case headings and labels, no decorative emoji.
 - Never write "AI" in user-facing copy (labels, buttons, tooltips, empty states, marketing). Say "smart" or "intelligent". Code names are fine.
 - Text that fits its container on one line renders on one line. Labels, eyebrows, meta rows, badges, stats and numbers get `white-space: nowrap`. When text wraps that the width allows, fix the cause: a `max-width` cap, a flex or grid track that is too narrow, or a sibling taking the width. When a string cannot fit, break it on purpose at a clause boundary or step the size down; never leave the break to whichever word the browser reaches.
@@ -67,7 +69,16 @@ Product UI succeeds when a user fluent in the category trusts it at once and the
 - Inline or progressive disclosure before a modal. Undo before a confirm; confirm in place for what cannot be undone.
 - Same button shape, control vocabulary and icon style on every screen. Standard affordances, never reinvented for flavour.
 - Charts, stat tiles and KPI rows: use the `dataviz` skill, inside the system's colours.
+- Build in layered passes against a concrete token contract (`DESIGN.md` or the design system) and any visual reference before styling details: layout first, then components, then edge states (empty, error, loading, locked), then polish. Never fill screens with `Lorem Ipsum` or fake happy-path data.
 - Motion: 150 to 250 ms, state changes only, no page-load sequence (see the motion gate).
+
+### Surface blueprints
+
+For sign-in flows, pricing pages and dashboards, read [reference/surface-blueprints.md](reference/surface-blueprints.md). The rules that most raise output quality:
+
+- **Auth and sign-in:** no Sign in / Sign up tabs; stack full-width social sign-in buttons first; collapse email into a `Continue with email` button that hides the other methods and opens the full email form on click (no hidden password/submit fields popping in as the user types); add a `Last used` badge on the previous method; cut filler copy, use real artwork, and keep privacy and terms links at the bottom.
+- **Pricing:** show key differentiators on the cards and move the full matrix into a separate comparison table; make prices large and legible with `tabular-nums`; make the recommended plan visibly distinct without loud badges; show exact yearly savings on the billing toggle; write action-specific button labels (`Start 14-day trial`, not `Get started`); add payment reassurance near CTAs.
+- **Dashboards:** answer the primary question first; prefer clean sortable tables over filler pie or donut charts; strip gradient glows, emoji icons, meaningless badges, nested cards and looping decorative animations; match inner and outer corner radii concentrically.
 
 ## Direct
 
@@ -145,11 +156,16 @@ Valid: spatial consistency, state indication, explanation, feedback, preventing 
 ## Floor for every track
 
 - Every control is reachable by keyboard in reading order and shows a `:focus-visible` ring; never `outline: none` without a replacement.
+- Semantic HTML: `<button>` for actions, `<a href>` or framework `Link` for navigation; never clickable `<div>` or `<span>`.
 - Icon-only buttons carry an `aria-label`; informative images carry alt text, decorative ones `alt=""`.
 - Contrast AA: 4.5:1 for body text and placeholders, 3:1 for large text, icons and control borders.
 - Colour is never the only signal; pair it with text or an icon.
 - Async results (imports, syncs, saves) announce through `aria-live`.
 - The layout holds at 200 percent zoom; type in rem; zoom never disabled.
+- Mobile input floor: `<input>`, `<select>` and `<textarea>` use at least `16px` (`1rem`) font size on mobile so iOS Safari does not auto-zoom on focus.
+- Explicit media dimensions: set `width`/`height` or `aspect-ratio` on images and video containers to prevent layout shift (CLS).
+- Nested corner radii stay concentric: `inner = max(0px, outer - padding - border)`.
+- Forms submit on `Enter` and render validation errors inline next to the affected field, never toast-only.
 - Touch targets 44 px, through padding or a pseudo-element when the visual is smaller.
 - Every data view has loading (a skeleton shaped like the result), empty (what goes here and the action that fills it), error (what happened and the fix), and disabled or read-only where the data can be locked.
 - Responsive, checked in code: flex children holding text get `min-w-0`, grids use `minmax(0, 1fr)`, no fixed pixel widths on content, `min-h-[100dvh]` over `h-screen`, and every multi-column layout states its fallback below 768 px in the same component.
@@ -162,7 +178,8 @@ The user checks the running app. Do not start a dev server, open a browser, take
 - Fit: every label, button, nav item, table cell, stat and meta row that must stay on one line has `white-space: nowrap` and the room for it at 375, 768 and 1280 px. Flex children holding text have `min-w-0`; grids use `minmax(0, 1fr)`; wide tables scroll inside their own wrapper. Where a string cannot fit, break it on purpose at a clause boundary or step the size down.
 - System: no hand-written colour, radius, shadow or font; no component that duplicates one the design system or the app already has.
 - States: loading, empty, error, disabled, and locked or read-only where the data can be locked.
-- Floor: focus visible on every control, icon buttons named, contrast AA, reduced motion honoured, targets 44 px on touch.
+- Floor: focus visible on every control, semantic `<button>` vs `<a>`, icon buttons named, contrast AA, reduced motion honoured, targets 44 px on touch, `16px` mobile input floor, explicit media dimensions.
+- Anti-slop and craft: concentric corner radii, no nested cards, no emoji icons, no meaningless badges, no gradient glows, no looping decorative animations, action-specific button labels.
 - Copy: no em or en dash, no hyphen or parentheses used as a dash, straight quotes, sentence case, no "AI" (say "smart"), no decorative emoji.
 - Typecheck and tests if they are cheap.
 
@@ -196,6 +213,7 @@ When several apps share one design system, it is the source of every component, 
 ## References
 
 - [reference/product-ui.md](reference/product-ui.md): any app screen with tables, forms, settings, filters, dashboards, wizards or locked states.
+- [reference/surface-blueprints.md](reference/surface-blueprints.md): auth/sign-in flows, pricing pages, dashboards, and the cross-provider build workflow.
 - [reference/marketing.md](reference/marketing.md): landing, marketing and portfolio pages.
 - [reference/direction.md](reference/direction.md): Direct track, before naming colours or faces.
 - [reference/typography.md](reference/typography.md): type scale, pairing, font loading, numerals.

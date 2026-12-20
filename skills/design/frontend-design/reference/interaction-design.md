@@ -42,7 +42,14 @@ button:focus-visible {
 
 ## Form Design: The Non-Obvious
 
-**Placeholders aren't labels**: they disappear on input. Always use visible `<label>` elements. **Validate on blur**, not on every keystroke (exception: password strength). Place errors **below** fields with `aria-describedby` connecting them.
+- **Placeholders aren't labels**: they disappear on input. Always use visible `<label>` elements joined by `htmlFor`/`id`.
+- **Validate on blur**, not on every keystroke (exception: password strength). Place errors **inline below** the affected field with `aria-describedby`, never only in a transient toast.
+- **Enter submits the form**: wrap fields in a real `<form onSubmit>` with a `type="submit"` button so keyboard users never get stuck.
+- **Mobile input floor**: keep `<input>`, `<select>` and `<textarea>` at least `16px` (`1rem`) on mobile so iOS Safari does not auto-zoom on focus.
+
+## Semantic Controls
+
+Use `<button>` for actions and `<a href>` (or the framework `Link`) for navigation. Never build clickable `<div>` or `<span>` elements without full keyboard handling, focus management and ARIA roles.
 
 ## Loading States
 

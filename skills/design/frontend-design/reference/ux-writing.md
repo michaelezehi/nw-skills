@@ -11,6 +11,8 @@
 | Yes | Delete message | Confirms the action |
 | Cancel | Keep editing | Clarifies what "cancel" means |
 | Click here | Download PDF | Describes the destination |
+| Get started | Start 14-day trial | States what happens next |
+| Continue | Save API key | Names the exact action |
 
 **For destructive actions**, name the destruction:
 - "Delete" not "Remove" (delete is permanent, remove implies recoverable)
@@ -71,7 +73,7 @@ German text is ~30% longer than English. Allocate space:
 
 ### Translation-Friendly Patterns
 
-Keep numbers separate ("New messages: 3" not "You have 3 new messages"). Use full sentences as single strings (word order varies by language). Avoid abbreviations ("5 minutes ago" not "5 mins ago"). Give translators context about where strings appear.
+Keep numbers separate ("New messages: 3" not "You have 3 new messages"). Bind numbers and units with a non-breaking space (`10&nbsp;MB`, `3&nbsp;days`) so they never split across lines. Use full sentences as single strings (word order varies by language). Avoid abbreviations ("5 minutes ago" not "5 mins ago"). Give translators context about where strings appear.
 
 ## Consistency: The Terminology Problem
 

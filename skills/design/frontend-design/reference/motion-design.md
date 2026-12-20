@@ -121,4 +121,5 @@ const y = reduce ? 0 : 16;
 | Hover without fine-pointer gate | Add hover media query |
 | Keyframes on rapid toggles | CSS transitions |
 | Identical entrance on every section | One orchestrated moment, or none |
+| Infinite loop on resting UI (pulse, float, bounce, glow) | Stop; animate only state changes and active loading |
 | Motion with no purpose | Delete it |

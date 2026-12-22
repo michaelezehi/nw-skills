@@ -33,11 +33,8 @@ gates and fresh per-leaf contexts.
    The most expensive failure of deep trees is thirty-two locally perfect
    leaves that do not compose; branch gates exist to catch exactly that.
 
-5. **Effort per leaf comes from the leaf's gates plus the four passes**
-   (implement fully, expert re-read, defect hunt, free polish). A leaf is
-   finished when its gates are fully met with evidence AND a full pass finds
-   nothing to improve. "Budget spent" is no longer a finish line, because
-   budgets were the part models routinely re-negotiated with themselves.
+5. **Effort per leaf comes from the leaf's gates.** A leaf is finished when
+   its gates are fully met with evidence.
 
 ## Where the effort guarantee actually lives now
 
@@ -53,7 +50,7 @@ gates and fresh per-leaf contexts.
 - **tree 2 or 3**: a feature, a bug hunt, a document. Solo mode, one gates
   file, 2 to 4 leaves worked in sequence in one session.
 - **tree 4 or 5**: a subsystem, a refactor, a serious review. Consider
-  orchestrated mode; 8 to 16 leaves is past what one context holds well.
+  orchestrated mode when leaves can run in parallel.
 - **tree 6 or 7**: an entire project built to a high bar. Orchestrated mode,
   leaves mapped onto disjoint work units, parallelized where the harness
   allows, branch gates at every merge point.

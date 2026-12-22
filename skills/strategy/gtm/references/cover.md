@@ -1,6 +1,6 @@
 # The report cover
 
-Every report, single run or `/gtm on`, opens with a cover page designed for that report by Fable 5.1. Dispatch it as a sub-agent with `model: "fable"` once the report JSON exists, so the cover can quote the real verdict. Run it in parallel with anything else still running; the cover only needs the title, the verdict and the list of runs.
+Every report, single run or `/gtm on`, opens with a cover page designed for that report by Fable. Dispatch it as a sub-agent with `model: "fable"` once the report JSON exists, so the cover can quote the real verdict. Run it in parallel with anything else still running; the cover only needs the title, the verdict and the list of runs.
 
 ## Brief to send the cover agent
 

@@ -5,9 +5,8 @@ description: Cut AI tells from any writing; the one writing gate, with humanizer
 
 # Unslop
 
-Edit text to remove AI patterns and add human voice. This skill is always on.
-Do not skip it because the text is "just a chat reply", "just a commit", or
-internal. Internal and external copy both pass this gate.
+Edit text to remove AI patterns and add human voice. It covers internal copy,
+chat replies and commits as well as external copy.
 
 Canonical copy for Unframed: `agent-skills/unslop/SKILL.md`. Global Claude
 install: `~/.claude/skills/unslop/SKILL.md`.
@@ -29,12 +28,9 @@ These tighten upstream unslop. They win when they conflict.
 
 ## Process
 
-1. Scan for the patterns below.
-2. Rewrite. Preserve meaning, match intended tone.
-3. Add soul (see next section).
-4. Self-audit: "What makes this obviously AI generated?" Fix remaining tells.
-5. Search the draft for U+2014 and U+2013. If either appears in people-facing text,
-   rewrite that sentence.
+Rewrite the patterns below out of the text, keeping the meaning and the intended
+tone, and add soul (next section). For a file, grep it for U+2014 and U+2013
+before it ships.
 
 ## Adding soul
 
@@ -109,5 +105,3 @@ This is the only writing skill that needs to load by default. Read the others wh
 - `humanizer` for AI cadence in longer prose.
 - `writing-clearly-and-concisely` for active voice and cutting needless words.
 - `one-liner` for UI labels and one-line hints.
-
-A draft that fails this skill does not ship, whatever the other passes say.

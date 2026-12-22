@@ -12,30 +12,21 @@ $ARGUMENTS
 
 A PRD is a document, not an implementation, so the run is bounded:
 
-- **One investigation fan-out, one synthesis, one write per file.** No
-  re-reading files an Explore agent already summarized. No `/plan` mode: the
-  Explore and Plan agents below are the investigation.
+- **One investigation, one synthesis, one write per file.** No `/plan` mode.
+  The one revision is folding in what the Step 3 check finds.
 - **Size the ceremony to the feature** (below). A small feature does not get a
   five-file dossier.
-- **Write once, check once.** Depth goes into the investigation and the
-  requirement to task cross-check, not into revising prose. The one revision
-  allowed is folding in what the Step 3 check finds.
-- **One round-trip, only when blocked.** If a requirement cannot be resolved
-  from the brief plus investigation (a real fork in what to build, not a
-  missing nice-to-have), ask before writing PRD.md, in one round: one
-  `> [!ASK] <question>` per open fork, each followed by its `> - option`
-  lines with your recommended answer first, then wait. This is the only
-  interruption the speed contract allows; do not use it for anything
-  resolvable by reading code or by making a reasonable call and flagging it
-  in Risks & open questions.
+- **Ask once, only when blocked.** For a real fork in what to build that
+  neither the brief nor the code settles, ask before writing PRD.md, in one
+  round: one `> [!ASK] <question>` per fork, each followed by its `> - option`
+  lines with your recommended answer first, then wait. Anything else, make the
+  call and flag it in Risks & open questions.
 - **The PRD is the input to `/own-goal`.** Whoever builds this reads only
-  these files. A phase without owned files and a runnable acceptance check
-  cannot be dispatched or accepted, so those are not optional detail.
+  these files, so every phase names its owned files and a runnable acceptance
+  check.
 - **No loop.** Do not run under true-loop unless the user passes `--loop`.
   Emit `<promise>PRD_COMPLETE</promise>` once at the end so wrappers can
   detect completion.
-
-The steps are the default order. Skip one that does not apply to this task and say which in the summary; the order is fixed only where a step needs an earlier step's output.
 
 ## Step 0: Parse flags, size the job
 
@@ -52,7 +43,7 @@ If `--size` is absent, infer it from the task and **state your pick in one line*
 
 Directory: `_r&d/prd/<task-slug>/$(date +%m-%d)/$(date +%H-%M)/`. Create it now.
 
-## Step 1: Investigate in parallel (one message, several Agent calls)
+## Step 1: Investigate
 
 First load the progress panel tools: ToolSearch
 `select:mcp__savvy-progress__progress,mcp__savvy-progress__step`.
@@ -65,8 +56,9 @@ the feature surfaces a term or a hard-to-reverse decision with no home in
 Risks & open questions as a domain-modeling candidate for whoever picks this
 PRD up.
 
-Launch **2 to 4 `Explore` agents at once** (never sequential), each with a
-narrow brief and `"medium"` thoroughness (`"very thorough"` only for L):
+Scale the readers to the size. S: read the code yourself, or send one
+`Explore` agent. M and L: `Explore` agents in parallel, one per reader below
+that the feature needs (`"very thorough"` for L):
 
 - **Domain reader:** the code the feature touches: existing patterns,
   helpers, auth guards, naming. Returns file paths with a one-line role each,
@@ -79,8 +71,8 @@ narrow brief and `"medium"` thoroughness (`"very thorough"` only for L):
 - **Risk reader** (L): what breaks if this is done naively: migrations,
   tenancy (`workspaceAuth`), rate limits, background workers, billing.
 
-Each agent returns raw findings only, at most 40 lines each. **Do not re-read
-what they read**; cite their paths.
+Each agent returns findings with file paths and exact names, not a narrative.
+Cite their paths, and open a file yourself when a design decision turns on it.
 
 **Feature validator: only when the PRD adds a new feature to a product that
 already exists.** A new feature is something a user or customer will see or
@@ -90,7 +82,7 @@ build, deploy and infra work, security hardening, dependency upgrades and
 internal tooling. Those are not go-to-market questions, and a GTM score on
 them is noise. Put the call in the Step 0 size line (`validator: run` or
 `validator: skipped, <kind>`). `--validate` forces it on; `--no-validate`
-forces it off. When it runs, dispatch it in the same launch, dispatch one more agent (`model: "opus"`, not
+forces it off. When it runs, add one more agent to the same launch (`model: "opus"`, not
 Explore, because it searches the web) to run the `/gtm feature` sub-command
 on the feature: it follows `~/.claude/skills/gtm/references/feature.md` and
 `references/conventions.md` (skip the HTML report; keep the facts step), uses
@@ -121,8 +113,8 @@ While they run, draft Problem, Goals and Non-goals from the brief.
 
 ## Step 2: Synthesize and write
 
-Skills: `writing-clearly-and-concisely` always; `vercel-react-best-practices`
-only if the PRD is frontend-heavy (read the AGENTS.md index, not all rules).
+Writing: `unslop`, with short sections and no filler. Add
+`vercel-react-best-practices` only when the PRD is frontend-heavy.
 
 Write files in this order, each **once**:
 
@@ -201,9 +193,8 @@ PRD is checked before it is handed over.
   existing is found by `grep`. Fix what fails.
 - **M and L, by a fresh reader on the top tier:** one agent that has seen
   none of this run, `subagent_type: "savvy-flow:savvy-heavy"` with
-  `model: "opus"` (`savvy-flow:savvy-fable` when the session model is below
-  Fable), given only the PRD directory and the repo. It reads and reports,
-  at most 30 lines: requirements with no acceptance check, tasks that
+  `model: "opus"`, given only the PRD directory and the repo. It reads and
+  reports: requirements with no acceptance check, tasks that
   contradict what the code already does, a missing migration, tenancy or auth
   step, phases whose Owns lists collide, checks that would pass while the
   feature is still wrong. Fold what holds into PRD.md in one revision and

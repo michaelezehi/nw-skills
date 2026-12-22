@@ -146,5 +146,4 @@ Moving the build to CI doesn't make building faster; it removes it from the path
 - Don't touch unrelated uncommitted changes.
 - A git-safety hook that blocks a forced push by pattern also fires on an unrelated short `-f` flag later in the same command line, such as a workflow-dispatch input. Run the push in its own command and use the long `--field` form.
 - Read-only SSH checks on the deploy box (registry login, `.env` public values, last deployed SHA, disk) are part of the audit. Nothing that writes, prunes or restarts.
-- Two failed attempts at the same fix = stop and ask. Don't retry a third time.
 - When a measurement contradicts your hypothesis, say so and correct it. A wrong root cause that "worked" will be re-applied by the next reader.

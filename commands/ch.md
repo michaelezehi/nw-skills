@@ -11,13 +11,13 @@ $ARGUMENTS
 
 ## Skills
 
-Always invoke `writing-clearly-and-concisely` and `unslop`; every reply, commit and ACCOUNTABILITY.md entry passes the unslop gate. Progress and final replies lead with the result, give one `**name:** what happened` line per task or area, and put callouts last. For frontend work, also invoke `vercel-react-best-practices` and `vercel-composition-patterns`.
+Replies, commits and ACCOUNTABILITY.md entries pass `unslop`. Progress and final replies lead with the result, give one `**name:** what happened` line per task or area, and put callouts last. For frontend work, also invoke `vercel-react-best-practices` and `vercel-composition-patterns`.
 
 ## Protocol
 
 0. Load the progress panel tools first: ToolSearch `select:mcp__savvy-progress__progress,mcp__savvy-progress__step` (`~/.claude/references/progress-panel.md`).
 1. Parse flags: `--html`/`-h` means on completion also emit `SUMMARY.html` per the HTML summary report spec below. Default: Markdown only.
-2. Parse the task. If unclear, ask; do not guess.
+2. Parse the task. Ask when a real fork is unclear.
 3. Create a numbered task list grouped by domain. No time estimates. Each task concrete and verifiable.
 4. Cross-check: every requirement maps to a task, every task traces to a requirement. Flag orphans.
 5. Create `.claude/goals/<task-slug>/ACCOUNTABILITY.md` (the shared accountability home used by `own-goal`; never project root). If a file already exists for this slug, append a new dated run section rather than overwriting. Track each task with status, confidence before and after (with reason), gaps found, **and a `Q&A` section**: every clarifying question, every user decision, every "should we X or Y" resolution, in direct quotes where possible. These are what get lost in a code push.
@@ -29,7 +29,7 @@ Always invoke `writing-clearly-and-concisely` and `unslop`; every reply, commit 
 
 Confidence scale: 5 guessing, 8 clear, 10 zero ambiguity. A drop from before to after signals unexpected difficulty: explain it in the Gaps register.
 
-Handoff is automatic via `.claude/handoffs/` if context limits approach.
+Work through compaction: a hook saves the todos and modified files to `.claude/handoffs/`, and ACCOUNTABILITY.md holds the rest.
 
 ## HTML summary report (`--html` / `-h`)
 

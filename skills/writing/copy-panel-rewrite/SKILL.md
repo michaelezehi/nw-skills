@@ -79,8 +79,7 @@ so the run is reproducible from the repo alone.
 
 ## Step 0: size, scope, one round of questions
 
-This is an XL task: several surfaces, many agents, more than one session's
-worth of context. Run unlazy in orchestrated mode with one gates file per
+This is a long unattended run across several surfaces. Run unlazy in orchestrated mode with one gates file per
 phase under `gates/copy-panel-rewrite/`, and an accountability file at
 `.claude/goals/copy-panel-rewrite/ACCOUNTABILITY.md` (own-goal format). Turn
 on the progress panel.

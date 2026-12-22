@@ -92,15 +92,14 @@ Finally, measure baseline wall-clock timings and counts for the repo's checks
 (typecheck, lint, test with pass/skip/fail totals, and build if feasible). Record
 every number so the final report compares exact before and after outputs.
 
-For large monorepo sweeps (size L or XL), split ownership cleanly by directory
-(for example frontend apps, backend plus packages, and root/build configs) and
-keep a gate ledger under `gates/<task-slug>.md` until delivery.
+For large monorepo sweeps, split ownership cleanly by directory (for example
+frontend apps, backend plus packages, and root/build configs).
 
 ## Phase 2: Prove every candidate before deleting
 
 Before deleting any file, export, dependency, or asset, run every check in
-[references/safety-guards.md](references/safety-guards.md). The six mandatory
-checks are:
+[references/safety-guards.md](references/safety-guards.md). The six checks
+are:
 
 1. **Full-repo reference search.** Search across all apps, packages, scripts,
    `.github/`, `docker/`, CSS, and HTML for static imports, dynamic imports,
@@ -222,9 +221,3 @@ Report:
    configs left untouched with `file:line` and why they need a human call.
 4. **Unverified checks:** state plainly anything not run (for example a live
    deploy or production runtime path).
-
-## Writing gate
-
-Run `~/.claude/skills/unslop/SKILL.md` on every report, commit message, and
-comment produced during a sweep. Use plain active prose and zero em dashes
-(U+2014) or en dashes (U+2013).

@@ -1,22 +1,19 @@
 # Orchestrated mode: leaves as fresh agents
 
-For tree depth 4+ or any build clearly beyond one sitting. The core insight:
-the stall-at-80-percent failure is an end-of-long-context disease. Attention,
-not time, is the scarce resource, and a fresh subagent per leaf resets it.
+For tree depth 4+ or any build clearly beyond one sitting, when the leaves are
+independent enough to run in parallel.
 
 ## The driver loop
 
-You (the main session) are the driver. You do not implement leaves; you
-plan, dispatch, verify, and integrate.
+You (the main session) are the driver: you plan, dispatch, verify and
+integrate, and take any leaf that is quicker done inline.
 
 1. **Plan.** Write PLAN.md (contract, tree, gates file per leaf and branch)
-   from templates/PLAN.md. This is the only step where the whole task must
-   fit in one head.
+   from templates/PLAN.md.
 2. **Dispatch one leaf.** Spawn a subagent whose entire brief is:
    - the contract section of PLAN.md (not the whole file, not your history)
    - its own gates file, verbatim
-   - the instruction: work the four passes until every gate is met with
-     evidence, then stop; if a gate is impossible, ABANDON it with a reason.
+   - the instruction: stop when every gate is met with evidence; if a gate is impossible, ABANDON it with a reason.
 3. **Verify, never trust.** When the leaf returns, re-run its checks
    yourself: `node <skill-dir>/scripts/gate-check.mjs --status gates/leaf-x.md`
    and rerun a spot-check of the CHECK commands. A leaf that checked its own
@@ -68,8 +65,7 @@ Where the harness allows choosing a model or reasoning effort per subagent,
 tier by leaf type. Mechanical leaves (rename sweeps, fixture generation,
 applying a decided pattern across files) go to a cheaper model or lower
 effort. Design leaves, integration branches, and every verification pass
-stay on the strong model. The driver stays on the strong model always; a
-weak driver invalidates every verification above layer one.
+stay on the strongest model, up to the driver's own.
 
 ## When NOT to orchestrate
 

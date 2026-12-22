@@ -17,7 +17,7 @@ This skill decides how every interface you ship looks. `fed`, `/fed`, `--fd` and
 
 They hold on every track and outrank every companion skill. Project rules (the project `CLAUDE.md`, `DESIGN.md`) can add to them, never relax them.
 
-- Minimal-level detail and always-on writing gate: sparse screens, less text, higher signal, one clear ask per step, 1 to 3 word labels, one-line plain hints max, no stacked badge piles, no rail tip cards, no redundant subtitles, and no filler paragraphs. Pass every string through `unslop` + `humanizer` + `writing-clearly-and-concisely` + `one-liner`.
+- Minimal detail: sparse screens, one clear ask per step, 1 to 3 word labels, one-line plain hints, no stacked badge piles, no rail tip cards, no redundant subtitles, no filler paragraphs. Strings pass `unslop`.
 - Anti-slop visual ban: no card inside a card (separate internal rows with dashed or hairline dividers), no emoji used as UI icons (use real icons), no decorative or meaningless badges, no gratuitous gradient glows or radial blobs, and no infinite looping animations (`animate-pulse`, floating or bouncing loops) outside active loading states.
 - Copy, in the UI, in code comments and in your report: no em or en dash, and no hyphen or parentheses standing in for one; split the sentence or use a comma. Compound hyphens (`read-only`) and CLI flags stay. Straight quotes, sentence-case headings and labels, no decorative emoji.
 - Never write "AI" in user-facing copy (labels, buttons, tooltips, empty states, marketing). Say "smart" or "intelligent". Code names are fine.
@@ -27,7 +27,7 @@ They hold on every track and outrank every companion skill. Project rules (the p
 - Any multi-step flow or wizard shows step navigation with a progress bar.
 - Files stay under 600 lines. Extract a module before adding to a longer file.
 - The user verifies the running app. Do not start a dev server, open a browser, take screenshots or run Lighthouse unless asked. Check by reading the code (see Finish).
-- Size the task: S and M tasks need no gates ledger; L and XL keep one at `gates/<task-slug>.md`, never a root `GATES.md`, whatever a companion skill says.
+- No gates ledger unless the user asks for one or `own-goal` is running; then it is `gates/<task-slug>.md`, never a root `GATES.md`, whatever a companion skill says.
 - Every summary ends with a `Storybook` section (see Finish).
 
 ## Step 1: name the track
@@ -46,7 +46,7 @@ If you cannot tell, it is Extend. Write: `Track: Extend. Matching <sibling page>
 
 ### Read what already decides the look
 
-Do these in order and stop adding your own taste once they answer the question.
+These answer the question; your own taste does not add to them.
 
 1. Project rules: the project `CLAUDE.md`, `DESIGN.md`, any copy or radius rules. They outrank everything in this skill.
 2. The shared design system. If `package.json` installs one, read its README and the type declarations of what the installed version exports, then list which of its components cover this task (shell, page frame, header, table, stat, empty state, modal, form fields, tabs, badges). Use them as they are, with their props. Style app-local layout only with the system's utility classes. A system installed as a package keeps its tokens in `node_modules`, so a near-empty `globals.css` does not mean there is no system. With no shared system, read the token source (`globals.css`, `tailwind.config.*`, the theme file) and the components under `components/`. Either way, never write a colour, radius, shadow or font by hand, and never write a dark-mode value: the tokens already carry it.
@@ -178,9 +178,7 @@ The user checks the running app. Do not start a dev server, open a browser, take
 - Fit: every label, button, nav item, table cell, stat and meta row that must stay on one line has `white-space: nowrap` and the room for it at 375, 768 and 1280 px. Flex children holding text have `min-w-0`; grids use `minmax(0, 1fr)`; wide tables scroll inside their own wrapper. Where a string cannot fit, break it on purpose at a clause boundary or step the size down.
 - System: no hand-written colour, radius, shadow or font; no component that duplicates one the design system or the app already has.
 - States: loading, empty, error, disabled, and locked or read-only where the data can be locked.
-- Floor: focus visible on every control, semantic `<button>` vs `<a>`, icon buttons named, contrast AA, reduced motion honoured, targets 44 px on touch, `16px` mobile input floor, explicit media dimensions.
-- Anti-slop and craft: concentric corner radii, no nested cards, no emoji icons, no meaningless badges, no gradient glows, no looping decorative animations, action-specific button labels.
-- Copy: no em or en dash, no hyphen or parentheses used as a dash, straight quotes, sentence case, no "AI" (say "smart"), no decorative emoji.
+- The floor above, the anti-slop ban and the copy rules.
 - Typecheck and tests if they are cheap.
 
 Report in under ten lines: what changed, anything not built, and one line per string or layout you could not prove fits. End with a `Storybook` section: one line per changed or added component, linking the design system's Storybook for system components, the app's Storybook when it has one, and "no story" when it has neither.

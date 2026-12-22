@@ -35,9 +35,9 @@ Never force one flat HTML layout onto every request. Match the user's goal to th
 
 Hybrid films are encouraged: for example, open with a 4-second Three.js 3D title sequence, cut into a living-UI kinetic product demo, weave a 2-second live-action Muse 2 B-roll cut, and land on an editorial logo build-on.
 
-## Studio production workflow (mandatory 2-gate loop)
+## Studio production workflow (two gates)
 
-Cheap creative judgements happen BEFORE full production. Never burn a full render on an unapproved direction.
+Settle the direction before full production.
 
 ### Stage 1: Brand and facts intake
 Read the project's brand tokens, logo SVG, fonts, and product code (or ask for hex codes, display font, logo file, target aspect ratio, and verified facts list). Never invent claims, numbers, or generic dark-blue default palettes.
@@ -56,7 +56,7 @@ Show Gate A to the user (or proceed directly if the user explicitly said "just b
 Generate voiceover clips first (using the project's approved voice or ElevenLabs `with-timestamps` so every word has exact millisecond start/end times). Measure exact clip durations with `ffprobe`. Narration drives beat lengths; never squeeze spoken sentences into arbitrary timers.
 
 ### Stage 4: Gate B (First-10-Second Hero Proof)
-Build ONLY the opening 3 to 10 seconds first and capture stills at `0.5 s`, `2.0 s`, `4.0 s`, and `8.0 s`. Inspect them with your own eyes against the **Thumb-Stop Checklist**:
+Build only the opening 3 to 10 seconds first and capture stills at `0.5 s`, `2.0 s`, `4.0 s`, and `8.0 s`. Inspect them against the **Thumb-Stop Checklist**:
 - Does frame 1 already feel like a real film, not a slide?
 - Can the eye find the focal point in 0.2 seconds?
 - Is there zero static screenshot paste and zero 3-tier text clutter?

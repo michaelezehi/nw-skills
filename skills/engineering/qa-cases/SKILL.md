@@ -5,13 +5,11 @@ argument-hint: "[focus] [-v]"
 ---
 # /qa-cases: generate a QA test case document
 
-**Progress panel:** for sub-agent runs or 5 or more steps, follow `~/.claude/references/progress-panel.md`: load the savvy-progress tools if not loaded, then report this run's steps and sub-agents to the bar. If a bar is already running, carry on with it: add your rows, no second bar, no duplicate rows.
+Progress panel: `~/.claude/references/progress-panel.md`.
 
 Use when the user asks for a QA test plan, test cases for handoff to QA, a regression checklist, or screenshots-to-tests. Output is **one folder per app variant, one file per feature** (see **Split by app variant**), so QA can hand out each feature on its own. With the Optics MCP server connected, each file is also created as a test suite in the project (step 7).
 
 ## When to use
-
-Trigger phrases: "create test cases", "QA test plan", "test cases for [area]", "what should QA test", "regression checklist", "QA handoff doc", or screenshots dropped with "create test cases for these".
 
 Skip and ask first if the user wants:
 - A single test case for a specific bug → just write it inline.
@@ -20,7 +18,7 @@ Skip and ask first if the user wants:
 
 ## Modes
 
-There are two output modes. Detect at the start and stay consistent throughout the document.
+Two output modes, one per document.
 
 - **Default, high-level grouped (no flag).** One ticket per user journey. Each ticket describes the journey in plain English and lists a short prose block of "what to verify". No numbered Given/When/Then per behaviour. Written for a QA lead who reads the whole plan in one sitting and plans a cycle from it.
 - **Verbose, atomic (`-v`).** One ticket per area with numbered Given/When/Then test cases, one assertion per case. Written for a tester who works through it case by case, so every assertion is spelled out.
@@ -86,7 +84,7 @@ For each screenshot:
 
 ### 4. Map the codebase
 
-Use **Explore agents** ("very thorough" breadth) to inventory user-facing surfaces; on a large app, split by area and run them in parallel. Ask it to return, per area:
+Inventory the user-facing surfaces. A focused run can read the code directly; a full app is worth **Explore agents** split by area. Collect, per area:
 
 - Route path(s): **pathnames only**, no domain. The plan must run unchanged in QA staging and production.
 - Key component files
@@ -116,7 +114,7 @@ Defaults that apply to both modes:
 
 ### 6. Final pass
 
-Before reporting done, verify:
+The finished plan meets these:
 
 - Every ticket has a unique ID. Default mode uses `QA-<JOURNEY>` (e.g. `QA-REG-FOUNDER`); verbose mode uses `QA-<AREA>-<NN>`.
 - Every screenshot the user provided maps to at least one ticket.
@@ -124,7 +122,6 @@ Before reporting done, verify:
 - No source-code blocks in the output (it's for QA, not engineering).
 - No "AI" or banned project-specific terms in the document itself.
 - All URLs are pathnames only, no domain references.
-- The depth matches the mode: default reads as journeys, `-v` as one assertion per case.
 - There is one folder per app variant and one `<feature>.md` per feature in it, no ticket covers two variants, each file's Scope line names only its own app and feature, and `README.md` lists every file.
 
 ### 7. Send the suites to Optics
@@ -188,9 +185,7 @@ Every full-app QA plan should at minimum include tickets (one per item in defaul
 
 Add or skip based on what the codebase actually has.
 
-## Brand guardrails
-
-If `CLAUDE.md` defines banned terms or canonical strings, cover them in the plan. In default mode, fold them into a security/copy bullet on the relevant ticket. In `-v` mode, give them their own test cases. Examples:
+## Brand guardrail examples
 
 - *"No 'AI' in user-facing copy."*
 - *"Tagline integrity: string is byte-identical to '<exact string>'."*
@@ -201,9 +196,7 @@ If `CLAUDE.md` defines banned terms or canonical strings, cover them in the plan
 - **No emojis** anywhere in the output.
 - **No source code** dumps. Reference component names if helpful, but keep it readable for non-engineers.
 - **Sentences 8 to 18 words** where possible.
-- **Active voice** throughout.
 - **Concrete data** in examples, never `<some value>` placeholders unless the user must fill them.
-- **Pathnames only**, never the domain. The plan must run on QA staging and production unchanged.
 - **No "AI"** in any user-facing copy mentioned. Use "smart" or "intelligent" when describing features.
 
 ## Reporting back

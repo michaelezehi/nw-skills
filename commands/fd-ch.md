@@ -18,5 +18,3 @@ $ARGUMENTS
 2. Read `~/.claude/skills/frontend-design/SKILL.md` and follow it, from the house rules and the track line to the finish checks and report. It carries the reconnaissance, the build rules, the motion gate and the checks; this command adds nothing to them.
 
 3. Accountability. Write `.claude/goals/<task-slug>/ACCOUNTABILITY.md` once, at the end (the shared home `own-goal` uses; append a dated run section when the file exists): each task with its status, confidence before and after (5 guessing, 8 clear, 10 bulletproof) with the reason, and the gaps.
-
-Handoff is automatic through `.claude/handoffs/` when context runs low.

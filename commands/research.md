@@ -4,7 +4,7 @@ argument-hint: [topic or question]
 ---
 # Deep research mode
 
-**Progress panel:** for sub-agent runs or 5 or more steps, follow `~/.claude/references/progress-panel.md`: load the savvy-progress tools if not loaded, then report this run's steps and sub-agents to the bar. If a bar is already running, carry on with it: add your rows, no second bar, no duplicate rows.
+Progress panel: `~/.claude/references/progress-panel.md`.
 
 ## Task
 
@@ -12,24 +12,11 @@ $ARGUMENTS
 
 ## Writing rules
 
-Unslop applies. These are the research-specific additions.
+`unslop` applies. On top of it:
 
-**Cut on sight:**
-- Filler openers: "It's worth noting that", "It's important to note", "In order to", "Due to the fact that", "As mentioned above"
-- Weak qualifiers: "very", "quite", "rather", "somewhat", "pretty much", "basically"
-- Padding conclusions: "In summary", "To recap", "As you can see", "Clearly"
-- Throat-clearing: any sentence that restates what the next sentence says
-
-**Rewrite rules:**
-- Passive → active: "X is used by Y" → "Y uses X"
-- Nominalisation → verb: "make an assumption" → "assume", "provide a description" → "describe"
-- Vague → specific: "some libraries" → name them; "recent versions" → state the version
-
-**Format rules:**
-- Tables over prose for comparisons, always
-- Bullets only for true lists; never bullet a single item
-- No section that exists only to introduce the next section
-- Omit sections with nothing to say: a missing section beats a padded one
+- Name the libraries and state the versions.
+- Tables for comparisons, bullets only for true lists.
+- Omit sections with nothing to say.
 
 ## Protocol
 
@@ -56,9 +43,7 @@ mkdir -p "_r&d/research/${SLUG}/${DATE_PATH}"
 
 ### Sources
 
-Treat training knowledge as hypothesis; verify before asserting. Follow source hierarchy in order:
-
-#### Source hierarchy
+What you already know is a hypothesis until a source backs it. Sources, best first:
 
 | Priority | Source | When | Confidence |
 |----------|--------|------|------------|
@@ -68,59 +53,12 @@ Treat training knowledge as hypothesis; verify before asserting. Follow source h
 | 4 | **WebSearch + verified** | Community patterns cross-checked with official source | MEDIUM |
 | 5 | **WebSearch only** | Ecosystem discovery, single sources | LOW |
 
-#### Research domains (adapt to topic)
+For a library, read the docs for the exact version in the project's lockfile.
+The template below lists the angles to cover; use the ones the topic needs.
 
-For each relevant domain:
-
-**Landscape**: What exists? What's current state of the art? What do practitioners actually use?
-
-**Deep dive**: How does it work? Core concepts, mechanisms, tradeoffs.
-
-**Patterns and best practices**: Established approaches, architecture, what experts recommend.
-
-**Pitfalls**: What goes wrong? Common mistakes, gotchas, failure modes.
-
-**Alternatives**: What else exists? Tradeoffs vs. standard approach.
-
-**Cutting edge**: Recent developments, emerging approaches, what's changing.
-
-#### Tool strategy
-
-```
-Official docs (for libraries/frameworks):
-  1. If `mcp__context7__*` tools are loaded in this session, use them
-     (resolve-library-id → query-docs). Do not call them if they are not
-     listed: that wastes a failing round-trip, and Context7 is not registered
-     on this machine by default.
-  2. Otherwise WebFetch the vendor's docs page, GitHub README, and CHANGELOG
-     for the exact version in the project's lockfile.
-  Run multiple queries per library (setup, API, patterns, config)
-
-WebFetch (for official sources):
-  - Use exact URLs from official docs, GitHub, changelogs
-  - Check publication dates, prefer recent
-
-WebSearch (for discovery + verification):
-  - Include current year in queries
-  - Run multiple query variations
-  - Verify with official sources before marking MEDIUM+
-```
-
-#### Verification protocol
-
-For every significant claim:
-1. Verified against official docs / source for the pinned version? → HIGH confidence
-2. Can official docs verify? → MEDIUM-HIGH
-3. Multiple sources agree? → Upgrade one level
-4. WebSearch only? → LOW, flag for validation
-
-Never present LOW confidence as fact. "I couldn't find X" is a valid finding.
-
-### Check before writing
-
-- [ ] No negative claims without official verification
-- [ ] Critical claims have multiple sources
-- [ ] Confidence levels assigned honestly
+Several agreeing sources raise a claim one level. Never present LOW confidence
+as fact, and make no "it does not exist" claim without an official source. "I
+couldn't find X" is a valid finding.
 
 ### Write RESEARCH.md
 

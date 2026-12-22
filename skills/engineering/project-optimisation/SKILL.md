@@ -1,6 +1,6 @@
 ---
 name: project-optimisation
-description: Finds and fixes why a JS/TS monorepo is slow, from dev server memory to first-load JS. Measures first, fans out one investigator per cause, fixes with owned paths, re-measures with the same script, ships through staging. Use on /project-optimisation, "the app hogs memory", "dev is slow", "next-server is using GBs", "make it faster", "optimise the project" or "why is the bundle so big".
+description: "Finds and fixes why a JS/TS monorepo is slow, from dev server memory to first-load JS: measures first, fixes by cause, re-measures with the same script, ships through staging. Use on /project-optimisation, \"the app hogs memory\", \"dev is slow\", \"next-server is using GBs\", \"make it faster\", \"optimise the project\" or \"why is the bundle so big\"."
 argument-hint: "[scope: dev | prod | convex | all] (no args = all)"
 ---
 
@@ -8,9 +8,6 @@ argument-hint: "[scope: dev | prod | convex | all] (no args = all)"
 
 Measure, find the cause, fix it, measure again with the same tool. Every
 number in the report comes from a command run in this session.
-
-Size: this is L or XL by the CLAUDE.md scale. Write the unlazy ledger under
-`gates/` before the first edit, one file per phase.
 
 ## Step 1: measure before touching anything
 
@@ -46,10 +43,10 @@ gzip -6 size of the JS that route loads first. Next 16 with Turbopack prints
 no first-load table, so this is the number. Never pipe its output through
 `tee | head`: head closes the pipe and truncates the file.
 
-## Step 2: find the cause, one investigator per area
+## Step 2: find the cause
 
-Dispatch read-only investigators in parallel (Explore, strongest model below
-the driver), each told to rank causes with file:line evidence and to list
+The Step 1 numbers say which areas are worth investigating. For several, send
+read-only investigators in parallel, one per area, each told to rank causes with file:line evidence and to list
 what it ruled out. The areas and what they found the first time:
 
 | Area | Check | Found before |
@@ -130,7 +127,7 @@ count).
   so before deploying.
 - Run the i18n or payload gates the ship scripts run, early, so a stale
   budget surfaces before the deploy and not during it.
-- Staging, measure, then prod. Delete the gates ledger when delivered.
+- Staging, measure, then prod.
 
 ## Docker and CI
 

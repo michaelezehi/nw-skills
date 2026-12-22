@@ -12,19 +12,17 @@ continue, not a "next steps" handoff to the user.
 
 ## What must hold for the whole run
 
-- **State lives in files, not in this conversation.**
-  `.claude/goals/<goal-slug>/ACCOUNTABILITY.md` and the gate ledgers are the
-  run. After a compaction, a handoff or a restart, read them first and carry
+- **State lives in files.** `.claude/goals/<goal-slug>/ACCOUNTABILITY.md` and
+  the gate ledgers are the run. A resumed session reads them first and carries
   on from the first unticked box. Never restart a goal whose ACCOUNTABILITY.md
   says IN PROGRESS, and never redo a phase its Acceptance table marks accepted.
 - **Done is proved, not felt.** A box is ticked by a gate, a test run or a
   build, with the evidence beside it. Every number in the final report comes
   from a gate.
 - **Checking gets the top model.** Work is built on the tier its difficulty
-  needs. It is accepted by the driver reading the diff, verified by a
-  fresh-context agent on the strongest tier below the driver, reviewed by
-  `/reviewer`, and closed by the driver's own final check. Never a cheaper
-  tier for a verification step.
+  needs. The driver accepts it by reading the diff, and the fresh-eyes check
+  and `/reviewer` run on the strongest model up to the driver's own, never a
+  cheaper one.
 - **Owned files only.** Each phase edits the paths it was given and commits
   them by path. Full rule: `~/.claude/skills/unlazy/references/ownership.md`.
 - **Two failed attempts end an approach.** If the same fix fails twice, stop
@@ -37,8 +35,7 @@ continue, not a "next steps" handoff to the user.
 
 ## Gate ledgers (this skill's acceptance mechanism)
 
-Unlazy is opt-in elsewhere, but this skill accepts work through gate files,
-so they stay on here. Format: `~/.claude/skills/unlazy/references/gates.md`.
+This skill accepts work through gate files. Format: `~/.claude/skills/unlazy/references/gates.md`.
 
 - The goal's ledger is `gates/<goal-slug>.md` in the working directory, never
   a root `GATES.md`: several agents share one tree, and a root ledger gates
@@ -61,8 +58,7 @@ so they stay on here. Format: `~/.claude/skills/unlazy/references/gates.md`.
 
 The model the user picked for the session is the **driver**, in every
 harness. The driver plans, dispatches, accepts or rejects every returned piece by reading
-its diff, does the final check itself, and redoes what fails acceptance. Its
-tokens go to driving and checking, never to mechanical leaves.
+its diff, does the final check itself, and redoes what fails acceptance.
 
 A Fable driver does the bulk of the work itself: it writes the Design and
 Build phases inline and delegates only the smaller tasks, which are the
@@ -71,7 +67,7 @@ Mechanical tier, read-only research and the Verify pass.
 | Tier | `subagent_type` | `model` | Used for |
 |---|---|---|---|
 | Driver | (the session) | the session model | completion condition, phase plan, acceptance of every unit, gap passes, final check, redo of rejected work |
-| Verify | `savvy-flow:savvy-heavy` | `opus` (xhigh effort) | the Step 6 fresh-eyes supervisor, the `/reviewer` finder, any second opinion on a rejected phase. When the driver is below Fable and the harness has `savvy-flow:savvy-fable`, use that |
+| Verify | `savvy-flow:savvy-heavy` | `opus` (xhigh effort) | the Step 6 fresh-eyes supervisor, the `/reviewer` finder, any second opinion on a rejected phase |
 | Design | the driver when it is Fable, otherwise `savvy-flow:savvy-careful` or a specialist | `opus` | phases needing design judgement: schema, API shape, state, auth, migrations, anything touching a Convex boundary |
 | Build | the driver when it is Fable, otherwise `savvy-flow:savvy-medium` or a specialist | `opus` | implementation inside a decided design |
 | Mechanical | `savvy-flow:savvy-light` | `sonnet` | rename sweeps, fixture and locale generation, applying one decided pattern across files, running and reporting check commands |
@@ -184,9 +180,9 @@ never globally.
 
 ## Step 3: plan the fan-out
 
-Delegation is the default. Fill the **Execution plan** table: one row per
-phase, with the agent type and model from the tables above and the exact
-files the phase owns. Rules:
+Fill the **Execution plan** table: one row per phase, with who does it (the
+driver, or an agent type and model from the tables above) and the exact files
+it owns. Delegate phases that are independent and substantial. Rules:
 
 - **Disjoint file ownership.** No two concurrent agents own the same file.
   When two phases need the same file, either serialise them or give the file
@@ -228,9 +224,6 @@ agent prompt is self-contained and carries exactly:
 9. The worker step line from `~/.claude/references/progress-panel.md`, for
    agent types that do not start with `savvy-`.
 
-When an agent hits "context limit reached", split its phase smaller and
-redispatch; never retry the same prompt.
-
 ## Step 5: accept or redo
 
 When an agent returns, the driver accepts its work before anything else uses
@@ -264,17 +257,16 @@ Repeat until every completion box in every phase is ticked:
    requirement is a gap. Log it in **Gaps found & fixed**.
 4. Fix gaps: a big one becomes a new phase row and goes through Steps 4 and
    5; a small one the driver fixes inline and commits.
-5. Re-check the boxes. A ticked box has evidence (a gate, a test run, a
-   build) beside it, never optimism.
 
-When all boxes are ticked, run one **fresh-eyes supervisor pass**: a single
-Verify-tier agent with no memory of the work, given only the completion
+When all boxes are ticked on a goal of two or more phases, run one
+**fresh-eyes supervisor pass**: a single Verify-tier agent with no memory of the work, given only the completion
 condition, the PRD path and this goal's path list. It verifies against the
 repo by running typecheck, tests and `gates/<goal-slug>.md`, then tries to
 find one way each phase could pass its gates while the feature is still
 wrong. It reads and reports only; it edits nothing, and a failure in a file
 outside this goal's paths is noted as another task's, not chased. Failures
-inside this goal's paths are gaps; go back to 3.
+inside this goal's paths are gaps; go back to 3. A single-phase goal skips
+this pass, because the `/reviewer` finder in Step 7 is already a fresh context.
 
 ## Step 7: reviewer gate, then the driver's final check
 
@@ -288,10 +280,8 @@ blocker and gap it raises inside those paths. Paste its verdict into
 
 Then the driver performs the **final check** itself, not by delegation:
 
-- Re-read every phase's accepted diff end to end once more.
+- Read what changed since each phase was accepted (gap and reviewer fixes).
 - Re-run `gates/<goal-slug>.md`; it must read ALL MET.
-- Try to refute one passed gate per phase: pick the evidence and look for a
-  way it could pass while the feature is still wrong.
 - Confirm `git status --porcelain` lists none of this run's paths.
 
 Write the outcome under **Final check** with the driver model named. If the

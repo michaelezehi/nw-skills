@@ -82,6 +82,6 @@ the current task made and the paths the current task edited, never from
 
 Companion rules: `AGENTS.md` "Shared working tree: claim, commit, release"
 (the commit protocol), `agent-skills/git-guardrails/SKILL.md` (the hook
-that refuses the destructive commands), and the "Delegation directive" in
-`~/.claude/CLAUDE.md` (a returned piece is accepted only when its diff
+that refuses the destructive commands), and
+your own delegation rules (a returned piece is accepted only when its diff
 stays in its owned files).

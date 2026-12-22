@@ -51,11 +51,6 @@ Sort every comment into one of these buckets:
 
 ### 3. Fix issues
 
-For each code-related comment:
-1. Read the file and line referenced in the comment
-2. Understand the surrounding context
-3. Apply the fix
-
 Group related fixes into logical commits using conventional commit format,
 committed by path (`git commit -m "..." -- <paths>`), never `git add -A`.
 
@@ -86,15 +81,13 @@ After committing fixes, check if CI is passing:
 
 ```bash
 # Check CI status for the PR
-gh pr checks <pr_number> --json name,state,conclusion
+gh pr checks <pr_number> --json name,state,bucket,link
 ```
 
 If any checks are failing:
 1. Read the failing check logs: `gh run view <run_id> --log-failed`
-2. Identify the root cause (typecheck, lint, test, build, etc.)
-3. Fix the issue in code
-4. Commit with `fix: resolve CI failure, <description>`
-5. Push and re-check. Repeat until CI is green or you've identified an infrastructure issue outside your control.
+2. Fix the cause and commit with `fix: resolve CI failure, <description>`
+3. Push and re-check. When the same check fails twice after a fix, change the approach or ask.
 
 **CI fix priority order:** typecheck > lint > tests > build > other checks.
 
@@ -113,8 +106,8 @@ Output a summary table:
 
 | # | Comment | Author | Action | Reply |
 |---|---------|--------|--------|-------|
-| 1 | "Use guard clause" | @coderabbit | ✅ Fixed in abc1234 | Applied guard clause |
-| 2 | "Consider caching" | @reviewer | 👀 Won't fix | Already cached at service layer |
+| 1 | "Use guard clause" | `coderabbit` | ✅ Fixed in abc1234 | Applied guard clause |
+| 2 | "Consider caching" | `reviewer` | 👀 Won't fix | Already cached at service layer |
 | ... | | | | |
 
 **Stats**: X fixed / Y acknowledged / Z descriptive (no reply needed) / CI: ✅ green or ❌ <details>
@@ -122,13 +115,7 @@ Output a summary table:
 
 ## Rules
 
-- **Read before fixing.** Never modify code you haven't read.
-- **No scope creep.** Only fix what comments ask for. Don't refactor surrounding code.
-- **Preserve intent.** If a fix conflicts with the PR's purpose, flag it instead of blindly applying.
-- **Atomic commits.** Group related fixes, don't lump everything into one commit.
-- **Test after fixing.** If the project has tests, run them before pushing.
+- Fix only what the comments ask for.
+- If a fix conflicts with the PR's purpose, flag it instead of applying it.
+- Run the project's tests before pushing.
 - In `quick` mode, still reply to every comment; batch minor ones into a single reply thread.
-
-## Start
-
-Parse the PR identifier and mode from the prompt, fetch the PR, and begin.

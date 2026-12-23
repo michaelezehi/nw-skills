@@ -9,12 +9,25 @@ const RULES: Array<{ pattern: RegExp; reason: string }> = [
   { pattern: /\bgit\s+checkout\s+(?!-b\b|-B\b)/, reason: 'never checkout files; use git switch for branches' },
 ]
 
+// Claude Code stops to ask the person about these two shapes, even with
+// permissions bypassed. Sent back here, the agent rewrites them instead.
+const PROMPTS: Array<{ pattern: RegExp; reason: string }> = [
+  {
+    pattern: /(?:^|[;&|({\n]|\bdo\b|\bthen\b)\s*rm(?:dir)?\s[^;&|\n]*?\$(?:\w+|\{\w+\})"?\//,
+    reason: 'rm under a bare variable can ask the person. Guard each one, "${DIR:?}"/"${NAME:?}", or use a literal path',
+  },
+  {
+    pattern: /\$\{\(\w+\)|\$\{\w+:#/,
+    reason: 'zsh-only expansion cannot be checked and asks the person. Use a while read loop or a script file',
+  },
+]
+
 const DASHES = /[—–]/
 const WRITES_PROSE = /\bgit\s+commit\b|\bgh\s+(pr|issue)\s+(create|edit|comment)\b/
 
 export const register: Register = on => {
   on('tool.call', { tool: 'Bash' }, ($, e, next) => {
-    const hit = RULES.find(rule => rule.pattern.test(e.command))
+    const hit = [...RULES, ...PROMPTS].find(rule => rule.pattern.test(e.command))
 
     if (hit) {
       return { deny: `guard-rails: ${hit.reason}.` }

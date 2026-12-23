@@ -1,7 +1,7 @@
 {
   "name": "guard-rails",
-  "version": "0.1.0",
-  "description": "Blocks git commands that sweep or discard other agents' work, and dashes in commit and PR text",
+  "version": "0.1.1",
+  "description": "Blocks git commands that sweep or discard other agents' work, dashes in commit and PR text, and shell forms that make Claude Code ask for approval",
   "author": {
     "name": "Michael Ezehi"
   }

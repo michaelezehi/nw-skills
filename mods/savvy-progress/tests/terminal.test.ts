@@ -166,6 +166,23 @@ describe('motion', () => {
   })
 })
 
+describe('agents that stopped reporting', () => {
+  test('a run quiet for half an hour leaves the panel when it loads, and a newer one stays', async ($, on) => {
+    let at = 1000
+    on('clock.now', () => ({ value: at }))
+    on('clock.every', () => new Promise<never>(() => undefined))
+    world(on)
+    await $.agent.spawn(spawn('Gone quiet', 'UI Designer'))
+    at += 25 * 60_000
+    await $.agent.spawn(spawn('Just started', 'UI Designer'))
+    at += 10 * 60_000
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    const panel = await $.ui.mount({ plugin: 'savvy-progress', surface: 'terminal', component: 'Pane', requestId: 'savvy-agents', props: pane } as never)
+    expect(await panel.find({ key: 'crab-a-Gone quiet' })).toBeUndefined()
+    expect(await panel.find({ key: 'crab-a-Just started' })).toBeDefined()
+  })
+})
+
 // What the session's registrations and the pane answer, so the hooks run to the end.
 function world(on: On) {
   mock.env(on, {})

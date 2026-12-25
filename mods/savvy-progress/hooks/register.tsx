@@ -141,6 +141,13 @@ const STALE_MS = 30 * 60_000
 // A named agent never reports its turns here, so its run would say "running" for good.
 const isStale = (a: AgentRun, at: number): boolean => a.steps === 0 && at - a.startedAt > STALE_MS
 
+// Takes the runs that went quiet for good off the panel.
+async function dropStale($: EngineInterface): Promise<void> {
+  const at = await $.clock.now()
+  if ((await read($, agents)).some(a => a.status === 'running' && isStale(a, at)))
+    await update($, agents, list => list.filter(a => a.status !== 'running' || !isStale(a, at)))
+}
+
 const isNewFlow = (prev: Flow | null, input: ProgressInput): boolean =>
   !prev || prev.isFinished || (input.title !== undefined && input.title.trim() !== prev.title)
 
@@ -371,6 +378,7 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     lang = await detectLang($, options.language)
+    await dropStale($)
     await $.tool.register({
       name: 'progress',
       description:
@@ -607,7 +615,10 @@ export const register: Register = (on, options) => {
       )
       await update($, now, () => at)
       kick()
-    } else await mainTurnDone($)
+    } else {
+      await dropStale($)
+      await mainTurnDone($)
+    }
     return result
   })
 

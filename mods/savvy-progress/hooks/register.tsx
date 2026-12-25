@@ -137,6 +137,10 @@ const blank = (): Flow => ({
   tasks: [],
 })
 
+const STALE_MS = 30 * 60_000
+// A named agent never reports its turns here, so its run would say "running" for good.
+const isStale = (a: AgentRun, at: number): boolean => a.steps === 0 && at - a.startedAt > STALE_MS
+
 const isNewFlow = (prev: Flow | null, input: ProgressInput): boolean =>
   !prev || prev.isFinished || (input.title !== undefined && input.title.trim() !== prev.title)
 
@@ -444,7 +448,8 @@ export const register: Register = (on, options) => {
     const prev = await read($, flow)
     if (isNewFlow(prev, input) && input.title !== undefined) {
       // A new flow starts with a clean list; agents still running stay.
-      await update($, agents, list => list.filter(a => a.status === 'running'))
+      const at = await $.clock.now()
+      await update($, agents, list => list.filter(a => a.status === 'running' && !isStale(a, at)))
     }
     const next = await update($, flow, p => merge(p, input))
     if (next?.isFinished && !prev?.isFinished) {

@@ -1,0 +1,359 @@
+#!/usr/bin/env python3
+"""Global CLI for the code-tune skill.
+
+Usage:
+  code-tune [paths...] [options]            Index/sync, open HTML flow explorer, and scan runtime bottlenecks
+  code-tune scan [paths...] [options]       Same as default: full read-only audit + HTML explorer + scorecard
+  code-tune graph [paths...] [options]      Index/sync and open the interactive HTML flow explorer
+  code-tune runtime [paths...] [options]    Run Convex and React/Next.js runtime bottleneck scan only
+  code-tune fix [paths...] [options]        Launch an AI coding agent with /code-tune to apply verified fixes
+"""
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+SKILL_DIR = SCRIPT_DIR.parent
+SKILL_MD = SKILL_DIR / "SKILL.md"
+EXTRACT_SCRIPT = SCRIPT_DIR / "extract-graph.py"
+EXPLORER_SCRIPT = SCRIPT_DIR / "build-explorer.py"
+RUNTIME_SCRIPT = SCRIPT_DIR / "runtime-scan.py"
+
+SUBCOMMANDS = {"scan", "graph", "runtime", "fix"}
+AGENT_ORDER = ("claude", "agy", "codex", "gemini")
+
+
+def color(code: str, text: str) -> str:
+    if not sys.stdout.isatty() or os.environ.get("NO_COLOR"):
+        return text
+    return f"\033[{code}m{text}\033[0m"
+
+
+def resolve_bin(name: str) -> str | None:
+    found = shutil.which(name)
+    if found:
+        return found
+    for extra in (Path.home() / ".local/bin" / name, Path.home() / ".claude/bin" / name):
+        if extra.is_file() and os.access(extra, os.X_OK):
+            return str(extra)
+    return None
+
+
+def resolve_repos(raw_paths: list[str]) -> list[Path]:
+    targets = raw_paths or ["."]
+    resolved: list[Path] = []
+    seen: set[Path] = set()
+    for raw in targets:
+        p = Path(raw).expanduser().resolve()
+        if not p.is_dir():
+            print(f"code-tune: directory not found: {raw}", file=sys.stderr)
+            sys.exit(2)
+        if p not in seen:
+            seen.add(p)
+            resolved.append(p)
+    return resolved
+
+
+def ensure_codegraph_index(repos: list[Path], skip_sync: bool, quiet: bool = False) -> None:
+    if skip_sync:
+        missing = [r for r in repos if not (r / ".codegraph/codegraph.db").is_file()]
+        if missing:
+            names = ", ".join(str(m) for m in missing)
+            print(f"code-tune: --no-sync passed but no .codegraph/codegraph.db in: {names}", file=sys.stderr)
+            sys.exit(2)
+        return
+
+    cg = resolve_bin("codegraph")
+    if not cg:
+        print("code-tune: codegraph CLI not found on PATH.", file=sys.stderr)
+        print("Install it with: npm install -g @colbymchenry/codegraph", file=sys.stderr)
+        sys.exit(127)
+
+    for repo in repos:
+        db = repo / ".codegraph/codegraph.db"
+        if db.is_file():
+            cmd = [cg, "sync"]
+            verb = "Syncing"
+        else:
+            cmd = [cg, "init", "--yes"]
+            verb = "Indexing"
+        if not quiet:
+            print(f"{color('36', verb)} {repo.name} ({repo})...")
+        proc = subprocess.run(
+            cmd,
+            cwd=str(repo),
+            stdout=subprocess.DEVNULL if quiet else None,
+            check=False,
+        )
+        if proc.returncode != 0:
+            print(f"code-tune: {' '.join(cmd)} failed in {repo} (exit {proc.returncode})", file=sys.stderr)
+            sys.exit(proc.returncode)
+
+
+def open_file(path: Path) -> None:
+    system = platform.system()
+    if system == "Darwin":
+        subprocess.run(["open", str(path)], check=False)
+    elif system == "Linux":
+        opener = shutil.which("xdg-open")
+        if opener:
+            subprocess.run([opener, str(path)], check=False)
+    elif system == "Windows":
+        os.startfile(str(path))  # type: ignore[attr-defined]
+
+
+def make_out_dir(out_arg: str | None) -> Path:
+    if out_arg:
+        out_dir = Path(out_arg).expanduser().resolve()
+    else:
+        stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+        out_dir = Path.home() / ".cache/code-tune" / stamp
+    out_dir.mkdir(parents=True, exist_ok=True)
+    return out_dir
+
+
+def run_graph(
+    repos: list[Path], out_dir: Path, skip_sync: bool, no_open: bool, quiet: bool = False
+) -> tuple[Path, Path]:
+    ensure_codegraph_index(repos, skip_sync, quiet=quiet)
+    graph_json = out_dir / "graph.json"
+    explorer_html = out_dir / "explorer.html"
+    repo_args = [str(r) for r in repos]
+
+    out_stream = subprocess.DEVNULL if quiet else None
+    subprocess.run(
+        [sys.executable, str(EXTRACT_SCRIPT), "--repos", *repo_args, "--out", str(graph_json)],
+        stdout=out_stream,
+        check=True,
+    )
+    subprocess.run(
+        [sys.executable, str(EXPLORER_SCRIPT), "--data", str(graph_json), "--out", str(explorer_html)],
+        stdout=out_stream,
+        check=True,
+    )
+    if not no_open:
+        open_file(explorer_html)
+    return graph_json, explorer_html
+
+
+def run_runtime(repos: list[Path], out_dir: Path, quiet: bool = False) -> Path:
+    runtime_json = out_dir / "runtime.json"
+    repo_args = [str(r) for r in repos]
+    subprocess.run(
+        [sys.executable, str(RUNTIME_SCRIPT), "--repos", *repo_args, "--out", str(runtime_json)],
+        stdout=subprocess.DEVNULL if quiet else None,
+        check=True,
+    )
+    return runtime_json
+
+
+def print_summary(
+    graph_json: Path | None,
+    explorer_html: Path | None,
+    runtime_json: Path | None,
+    as_json: bool,
+) -> None:
+    payload: dict[str, object] = {}
+    if graph_json and graph_json.is_file():
+        payload["graph_json"] = str(graph_json)
+        data = json.loads(graph_json.read_text(encoding="utf-8"))
+        repos_data = data.get("repos", [])
+        payload["graph_summary"] = [
+            {
+                "slug": r["slug"],
+                "files": r["stats"]["files"],
+                "nodes": r["stats"]["nodes"],
+                "edges": r["stats"]["edges"],
+                "cycles": r["stats"]["cycles"],
+                "oversized_files": r["stats"]["oversizedFiles"],
+                "reclaimable_nodes_pct": r["stats"]["reclaimableNodesPct"],
+            }
+            for r in repos_data
+        ]
+    if explorer_html and explorer_html.is_file():
+        payload["explorer_html"] = str(explorer_html)
+    if runtime_json and runtime_json.is_file():
+        payload["runtime_json"] = str(runtime_json)
+        rdata = json.loads(runtime_json.read_text(encoding="utf-8"))
+        payload["runtime_summary"] = [
+            {
+                "slug": r["slug"],
+                "convex_full_scans": r["convex"]["fullTableFilterScans"],
+                "convex_unindexed_collect": r["convex"]["unindexedCollects"],
+                "convex_n_plus_1": r["convex"]["nPlusOneLoops"],
+                "convex_date_now_queries": r["convex"]["dateNowInQueries"],
+                "react_inline_contexts": r["react"]["inlineContextProviders"],
+                "react_heavy_static_imports": r["react"]["heavyStaticImports"],
+                "react_fetch_in_effect": r["react"]["fetchInUseEffect"],
+                "next_configs_total": len(r["nextConfigs"]),
+                "next_missing_optimize_imports": sum(
+                    1 for x in r["nextConfigs"] if not x.get("optimizePackageImports")
+                ),
+            }
+            for r in rdata.get("repos", [])
+        ]
+
+    if as_json:
+        print(json.dumps(payload, indent=2))
+        return
+
+    print("")
+    print(color("1;32", "code-tune audit complete"))
+    if explorer_html:
+        print(f"  Explorer : {explorer_html}")
+    if graph_json:
+        print(f"  Graph    : {graph_json}")
+    if runtime_json:
+        print(f"  Runtime  : {runtime_json}")
+    print("  Fix next : code-tune fix [paths...] [--scope all|cycles|monoliths|runtime]")
+
+
+def launch_agent(repos: list[Path], scope: str, agent_choice: str, dry_run: bool) -> None:
+    chosen = None
+    if agent_choice == "auto":
+        for candidate in AGENT_ORDER:
+            path = resolve_bin(candidate)
+            if path:
+                chosen = (candidate, path)
+                break
+        if not chosen:
+            print(
+                f"code-tune: no supported agent CLI found on PATH (checked: {', '.join(AGENT_ORDER)}).",
+                file=sys.stderr,
+            )
+            sys.exit(127)
+    else:
+        path = resolve_bin(agent_choice)
+        if not path:
+            print(f"code-tune: agent CLI '{agent_choice}' not found on PATH.", file=sys.stderr)
+            sys.exit(127)
+        chosen = (agent_choice, path)
+
+    agent_name, agent_bin = chosen
+    repo_list = " ".join(str(r) for r in repos)
+    flags = f"--scope {scope}" + (" --dry-run" if dry_run else "")
+    prompt = (
+        f"Run /code-tune on {repo_list} with {flags}. "
+        f"Follow the full workflow and hard rules in {SKILL_MD}."
+    )
+
+    if agent_name == "agy":
+        argv = [agent_bin, "--prompt-interactive", prompt]
+    elif agent_name == "claude":
+        argv = [agent_bin, prompt]
+    elif agent_name == "codex":
+        argv = [agent_bin, prompt]
+    elif agent_name == "gemini":
+        argv = [agent_bin, prompt]
+    else:
+        argv = [agent_bin, prompt]
+
+    print(f"{color('36', 'Launching')} {agent_name} for /code-tune ({flags}) on {repo_list}")
+    os.execvp(agent_bin, argv)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="code-tune",
+        description=(
+            "Map repos with CodeGraph into an interactive HTML explorer, scan structural and "
+            "Convex/React/Next.js runtime bottlenecks, or launch an AI agent to fix them."
+        ),
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Examples:\n"
+            "  code-tune                              Audit current repo and open HTML explorer\n"
+            "  code-tune ~/repo-a ~/repo-b            Audit multiple repos into one HTML explorer\n"
+            "  code-tune runtime .                    Run Convex + React/Next.js bottleneck scan\n"
+            "  code-tune graph . --no-open            Build HTML explorer without opening browser\n"
+            "  code-tune fix . --scope runtime        Launch your coding agent to apply runtime fixes\n"
+            "  code-tune fix . --agent codex          Launch Codex CLI with /code-tune\n"
+        ),
+    )
+    parser.add_argument(
+        "targets",
+        nargs="*",
+        help="Optional subcommand (scan | graph | runtime | fix) followed by repo path(s). Defaults to scan on current directory.",
+    )
+    parser.add_argument(
+        "--scope",
+        choices=("all", "graph", "cycles", "monoliths", "runtime"),
+        default="all",
+        help="Scope for 'fix' subcommand (default: all).",
+    )
+    parser.add_argument(
+        "--agent",
+        choices=("auto", *AGENT_ORDER),
+        default="auto",
+        help="Agent CLI for 'fix' subcommand (default: auto).",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="For 'fix', pass --dry-run so the agent reports findings without editing files.",
+    )
+    parser.add_argument(
+        "--out",
+        default=None,
+        help="Directory for generated graph.json, runtime.json, and explorer.html (default: ~/.cache/code-tune/<timestamp>).",
+    )
+    parser.add_argument(
+        "--no-sync",
+        action="store_true",
+        help="Skip codegraph init/sync and read existing .codegraph/codegraph.db files.",
+    )
+    parser.add_argument(
+        "--no-open",
+        action="store_true",
+        help="Do not open explorer.html automatically.",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print final summary and artifact paths as JSON.",
+    )
+    return parser
+
+
+def main(argv: list[str]) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    raw_targets = list(args.targets)
+    if raw_targets and raw_targets[0] in SUBCOMMANDS:
+        subcmd = raw_targets.pop(0)
+    else:
+        subcmd = "scan"
+
+    repos = resolve_repos(raw_targets)
+
+    if subcmd == "fix":
+        launch_agent(repos, args.scope, args.agent, args.dry_run)
+        return 0
+
+    out_dir = make_out_dir(args.out)
+    graph_json: Path | None = None
+    explorer_html: Path | None = None
+    runtime_json: Path | None = None
+
+    if subcmd in ("scan", "graph"):
+        graph_json, explorer_html = run_graph(
+            repos, out_dir, args.no_sync, args.no_open, quiet=args.json
+        )
+    if subcmd in ("scan", "runtime"):
+        runtime_json = run_runtime(repos, out_dir, quiet=args.json)
+
+    print_summary(graph_json, explorer_html, runtime_json, args.json)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

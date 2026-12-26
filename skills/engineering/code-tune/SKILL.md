@@ -16,6 +16,19 @@ circular imports, oversized monoliths), and apply verified runtime performance
 wins (Convex queries, React context memoization, Next.js bundle splitting),
 proving every change with typecheck, tests, and before/after measurements.
 
+## Terminal CLI
+
+The bundled `scripts/code-tune` entrypoint can be symlinked onto `PATH` (for
+example `~/.local/bin/code-tune`) to run audits directly from any terminal or
+hand fixes to a local coding agent CLI:
+
+```bash
+code-tune [paths...]                       # Index/sync, open HTML explorer, run runtime scan
+code-tune graph [paths...] [--no-open]     # Build HTML architecture explorer only
+code-tune runtime [paths...]               # Scan Convex + React/Next.js bottlenecks only
+code-tune fix [paths...] [--agent auto|claude|agy|codex|gemini] [--scope all|cycles|monoliths|runtime]
+```
+
 ## Scope boundaries
 
 Use `/code-tune` for combined structural and runtime optimization grounded in a

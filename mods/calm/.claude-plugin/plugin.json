@@ -1,0 +1,10 @@
+{
+  "name": "calm",
+  "version": "0.1.0",
+  "description": "Quiets everything that is not for you. Earlier replies fold to one line and open on a click; usage meters and rule suggestions step aside while Claude works or waits on you; what needs you sits last, right above the prompt; other mods' buttons there draw round; the Plan pane reads as spaced sections with numbered steps. /calm turns folding off and on",
+  "types": "./types/index.d.ts",
+  "author": {
+    "name": "Michael Ezehi"
+  },
+  "license": "MIT"
+}

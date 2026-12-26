@@ -71,7 +71,7 @@
     {
       "name": "callouts",
       "source": "./mods/callouts",
-      "description": "Makes what needs you impossible to miss: action, question and input blocks in a reply draw as bright yellow cards with a flag and stay pinned above the prompt with buttons or a field to answer; done blocks draw as a finished banner",
+      "description": "Everything that needs you in one card above the prompt, with round buttons and the recommended option filled",
       "category": "productivity"
     },
     {
@@ -79,6 +79,11 @@
       "source": "./mods/tracker",
       "description": "A ```tracker fence in a reply drawn as a progress card: count pill, gradient bar, numbered steps with badges, a click opens a step's detail",
       "category": "productivity"
+    },
+    {
+      "name": "calm",
+      "source": "./mods/calm",
+      "description": "Folds earlier replies, quiets meters and suggestions while Claude works or waits on you, rounds buttons above the prompt, and lays out the Plan pane"
     }
   ]
 }

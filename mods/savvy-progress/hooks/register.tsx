@@ -10,8 +10,9 @@ import { digestRows } from './summary'
 import { H, agentSvg, compactSvg, headerHeight, headerSvg, plannedSvg, rowSvg } from './svg'
 import { costOf, windowOf } from './pricing'
 import { filesUnder, keepFilesShut, noteFiles } from './files'
-import { NOW_ROWS, mainCallDone, mainCallStart, mainTurnDone, nowOver, registerNow } from './now'
-import { paneRows, terminalBand, terminalPane } from './terminal'
+import { NOW_ROWS, isMainBusy, mainCallDone, mainCallStart, mainTurnDone, nowOver, registerNow } from './now'
+import { board, rowsOf } from './board'
+import { paneRows, terminalPane } from './terminal'
 import type { Look } from './terminal'
 
 const flow = atom({ plugin: 'savvy-progress', key: 'flow' } as const, null)
@@ -37,7 +38,7 @@ type ProgressInput = {
   done?: number
   phase?: Phase
   finished?: boolean
-  tasks?: { title?: string; tier?: string; after?: number[] }[]
+  tasks?: { title?: string; tier?: string; after?: number[]; state?: PlannedTask['state'] }[]
 }
 
 // ---------------------------------------------------------------------------
@@ -76,6 +77,9 @@ const STRINGS = {
     review: 'Review',
     busy: 'running',
     noReport: 'No report yet',
+    queued: 'queued',
+    next: 'up next',
+    doneWord: 'done',
   },
   ru: {
     pane: 'Агенты',
@@ -106,6 +110,9 @@ const STRINGS = {
     review: 'Ревью',
     busy: 'в работе',
     noReport: 'Отчёта пока нет',
+    queued: 'в очереди',
+    next: 'следующая',
+    doneWord: 'готово',
   },
 } as const
 
@@ -140,12 +147,13 @@ const blank = (): Flow => ({
 const STALE_MS = 30 * 60_000
 // A named agent never reports its turns here, so its run would say "running" for good.
 const isStale = (a: AgentRun, at: number): boolean => a.steps === 0 && at - a.startedAt > STALE_MS
+const live = (list: AgentRun[], at: number): AgentRun[] => list.filter(a => a.status !== 'running' || !isStale(a, at))
 
 // Takes the runs that went quiet for good off the panel.
 async function dropStale($: EngineInterface): Promise<void> {
   const at = await $.clock.now()
   if ((await read($, agents)).some(a => a.status === 'running' && isStale(a, at)))
-    await update($, agents, list => list.filter(a => a.status !== 'running' || !isStale(a, at)))
+    await update($, agents, list => live(list, at))
 }
 
 const isNewFlow = (prev: Flow | null, input: ProgressInput): boolean =>
@@ -158,6 +166,7 @@ const cleanTasks = (tasks: ProgressInput['tasks']): PlannedTask[] | undefined =>
       title: (t.title ?? '').trim(),
       tier: (t.tier ?? '').replace(/^savvy-/, '').trim().toLowerCase(),
       after: (t.after ?? []).filter(n => Number.isInteger(n) && n > 0),
+      ...(t.state === 'done' || t.state === 'running' || t.state === 'queued' ? { state: t.state } : {}),
     }))
 
 const merge = (prev: Flow | null, input: ProgressInput): Flow => {
@@ -403,6 +412,7 @@ export const register: Register = (on, options) => {
                 title: { type: 'string', description: 'A few words; reused verbatim as the Agent description.' },
                 tier: { type: 'string', enum: ['fable', 'heavy', 'careful', 'medium', 'light'] },
                 after: { type: 'array', items: { type: 'integer' }, description: 'Numbers of the tasks this one waits for.' },
+                state: { type: 'string', enum: ['queued', 'running', 'done'], description: 'Where a task you do yourself stands; a delegated one is followed by its run.' },
               },
               required: ['title', 'tier'],
             },
@@ -437,7 +447,12 @@ export const register: Register = (on, options) => {
     // Ticks the running agents' clocks and every animation; no timer when nothing moves.
     motion?.stop()
     motion = startMotion($, {
-      state: async () => ({ f: await read($, flow), list: await read($, agents), finishedAt }),
+      state: async () => ({
+        f: await read($, flow),
+        list: live(await read($, agents), await $.clock.now()),
+        finishedAt,
+        isBusy: await isMainBusy($),
+      }),
       draw: async at => void (await update($, now, () => at)),
     })
     kick()
@@ -624,6 +639,7 @@ export const register: Register = (on, options) => {
 
   on('tool.call', async ($, e, next) => {
     const call = await mainCallStart($, e)
+    if (call) kick()
     const result = await next(e)
     await mainCallDone($, call, result)
     void noteFiles($, e, result)
@@ -636,7 +652,7 @@ export const register: Register = (on, options) => {
     const s = tr()
     const ui = $.ui.resolve(e)
     const { Box, Text, Button } = ui
-    const list = await read($, agents)
+    const list = live(await read($, agents), await $.clock.now())
     const f = await read($, flow)
     const p: Panel = await read($, panel)
     const expanded = p.expanded ?? []
@@ -825,7 +841,7 @@ export const register: Register = (on, options) => {
 
     const ui = $.ui.resolve(e)
     const { Box, Button } = ui
-    const list = await read($, agents)
+    const list = live(await read($, agents), await $.clock.now())
     const crew = list.length + plannedOf(f, list).length
     const isWorking = list.some(a => a.status === 'running')
     const crewButton = (
@@ -849,19 +865,22 @@ export const register: Register = (on, options) => {
     const party = f.isFinished ? partyFrame(finishedAt, at) : null
 
     if (e.surface === 'terminal') {
-      // Too narrow to seat the pane: its agents go under the bar instead.
-      const isWaiting = (await paneOf($))?.isPlaced === false
-      return terminalBand($.ui.resolve(e), {
-        waiting: isWaiting ? list.filter(a => a.status === 'running').reverse() : [],
-        at,
+      const isBusy = await isMainBusy($)
+      return board($.ui.resolve(e), {
         f,
+        rows: rowsOf(f, list, isBusy),
         label: label(f),
         ratio: ratio(f),
         percent,
-        isWorking,
+        isMoving: isWorking || isBusy || f.running > 0,
+        isWorking: isWorking || isBusy,
         frame: frameOf(at),
         party,
+        at,
         columns: e.props.bodyColumns,
+        maxRows: e.props.maxRows,
+        isFolded: (await read($, panel)).isBoardFolded === true,
+        toggle: () => void update($, panel, prev => ({ ...prev, isBoardFolded: !prev.isBoardFolded })).catch(() => undefined),
         crewButton,
         dismiss,
         look: look(),

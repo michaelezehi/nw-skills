@@ -5,12 +5,14 @@
 // function of its inputs and the frame, so a redraw never shimmers.
 import type { Elements } from 'claude-code'
 
-import type { AgentRun, Flow, PlannedTask } from '../types'
+import type { AgentRun, PlannedTask } from '../types'
 
 import { cardTitle, digestBlock, isFinished } from './digest'
-import { CELEBRATE_MS, FRAME_MS, partyFrame } from './motion'
+import { DEFAULT, BG, FAINT, Grid, POLE, WHITE, mix, rgbOf } from './cells'
+import { partyFrame } from './motion'
 import { CLAY, COSTUMES, INK, crabBody } from './sprites'
 import type { Fill } from './sprites'
+import { breathe, lineCells } from './swag'
 
 type Ui = Elements['terminal']
 type Planned = PlannedTask & { n: number }
@@ -31,61 +33,6 @@ export type Look = {
   elapsed: (a: AgentRun, at: number) => number
   ctxOf: (a: AgentRun) => number
   progressOf: (a: AgentRun) => number | null
-}
-
-const DEFAULT = 0x01000000
-const BG = 0x1e1e22
-const TRACK = 0x313139
-const FAINT = 0x4a4a52
-const WHITE = 0xffffff
-const POLE = 0xc9ccd2
-
-const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
-
-function base64(bytes: Uint8Array): string {
-  let out = ''
-  for (let i = 0; i < bytes.length; i += 3) {
-    const a = bytes[i] ?? 0
-    const b = bytes[i + 1] ?? 0
-    const c = bytes[i + 2] ?? 0
-    const n = (a << 16) | (b << 8) | c
-    out += B64[(n >> 18) & 63]! + B64[(n >> 12) & 63]!
-    out += i + 1 < bytes.length ? B64[(n >> 6) & 63]! : '='
-    out += i + 2 < bytes.length ? B64[n & 63]! : '='
-  }
-  return out
-}
-
-const rgbOf = (hex: string): number => {
-  const h = hex.replace('#', '')
-  const full = h.length === 3 ? [...h].map(c => c + c).join('') : h
-  return parseInt(full, 16) & 0xffffff
-}
-
-const mix = (a: number, b: number, t: number): number => {
-  const ch = (shift: number) => Math.round(((a >> shift) & 255) * (1 - t) + ((b >> shift) & 255) * t)
-  return (ch(16) << 16) | (ch(8) << 8) | ch(0)
-}
-
-class Grid {
-  readonly words: Uint32Array
-
-  constructor(
-    readonly columns: number,
-    readonly rows: number,
-  ) {
-    this.words = new Uint32Array(columns * rows * 3)
-    for (let i = 0; i < columns * rows; i++) this.words.set([0x20, DEFAULT, DEFAULT], i * 3)
-  }
-
-  set(x: number, y: number, glyph: string, fg: number, bg: number): void {
-    if (x < 0 || y < 0 || x >= this.columns || y >= this.rows) return
-    this.words.set([glyph.codePointAt(0) ?? 0x20, fg, bg], (y * this.columns + x) * 3)
-  }
-
-  cells(): string {
-    return base64(new Uint8Array(this.words.buffer))
-  }
 }
 
 // --- crabs: hand-drawn minis colored from the shared 30×28 sprites.
@@ -135,9 +82,9 @@ function colorsOf(px: Int32Array): { body: number; hat: number } {
   return { body, hat: tally(0, 10, [INK_RGB, body]) ?? body }
 }
 
-function miniPixels(costume: string, tint: string, step: number): Int32Array {
+function miniPixels(costume: string, tint: string, step: number, isBlinking: boolean): Int32Array {
   const { body, hat } = colorsOf(spritePixels(costume, tint))
-  const color: Record<string, number> = { H: hat, C: body, I: INK_RGB }
+  const color: Record<string, number> = { H: hat, C: body, I: isBlinking ? mix(body, INK_RGB, 0.35) : INK_RGB }
   const rows = [...MINI, LEGS[step % 2] ?? '']
   const out = new Int32Array(CRAB_COLS * rows.length).fill(-1)
   rows.forEach((row, y) => [...row].forEach((ch, x) => (out[y * CRAB_COLS + x] = color[ch] ?? -1)))
@@ -166,8 +113,15 @@ const CRAB_ROWS = 2
 // A leg step every half second.
 const WALK_FRAMES = 4
 
-function crabCells(costume: string, tint: string, step: number, dim: boolean): string {
-  const px = miniPixels(costume, tint, step)
+// Frames between blinks, and how long the eyes stay shut.
+const BLINK_EVERY = 28
+const BLINK_FOR = 2
+
+function crabCells(costume: string, tint: string, frame: number | null, dim: boolean): string {
+  const step = frame === null ? 0 : Math.floor(frame / WALK_FRAMES)
+  const px = miniPixels(costume, tint, step, frame !== null && frame % BLINK_EVERY < BLINK_FOR)
+  // Dust behind a walking crab: one puff, now near, now far.
+  if (frame !== null) px[3 * CRAB_COLS + 6 + (step % 2)] = FAINT
   return halfBlocks(px, CRAB_COLS, CRAB_ROWS * 2, dim).cells()
 }
 
@@ -191,7 +145,7 @@ function doneCells(tint: string, done: number, party: number | null): string {
 // `party` is frames into the done celebration (see partyFrame), null after it.
 export function cardCrabCells(costume: string, tint: string, status: string, frame: number, party: number | null, done: string): string {
   if (status === 'done') return doneCells(tint, rgbOf(done), party)
-  return crabCells(costume, tint, status === 'running' ? Math.floor(frame / WALK_FRAMES) : 0, false)
+  return crabCells(costume, tint, status === 'running' ? frame : null, false)
 }
 
 export type Mood = 'walk' | 'idle' | 'party' | 'rest'
@@ -209,188 +163,10 @@ export function miniCrabCells(frame: number, mood: Mood, done: number): string {
   return grid.cells()
 }
 
-// --- the band's bar: a rounded track, a gradient fill with a sub-cell edge, the
-// running segment breathing ahead of it, the pill.
-
-const EIGHTHS = ['▏', '▎', '▍', '▌', '▋', '▊', '▉']
-const SHEEN_W = 6
-// Frames per breath of the running segment: two seconds.
-const BREATH = 16
-const PARTY_FRAMES = CELEBRATE_MS / FRAME_MS
-
-export type BarMotion = {
-  frame: number
-  // Work is out: the sheen sweeps the fill and the running segment breathes.
-  isWorking: boolean
-  // Frames into the finish's celebration, null outside it.
-  party: number | null
-}
-
-export function barCells(f: Flow, width: number, label: string, ratio: number, accent: number, m: BarMotion): string {
-  const grid = new Grid(width, 1)
-  const inner = width - 2
-  const eighths = Math.round(inner * 8 * Math.min(1, Math.max(0, ratio)))
-  const full = Math.floor(eighths / 8)
-  const part = eighths % 8
-  const edge = full + (part ? 1 : 0)
-  const run = f.total ? Math.round((inner * Math.min(f.total, f.done + f.running)) / f.total) : 0
-  const isMoving = m.isWorking && !f.isFinished
-  const party = f.isFinished ? m.party : null
-
-  const dark = mix(accent, BG, 0.45)
-  const light = mix(accent, WHITE, 0.3)
-  // What lies under cell i past the fill: the track, or the running segment's breath.
-  const under = (i: number): number => {
-    if (i >= run) return TRACK
-    const t = isMoving ? 0.5 - 0.5 * Math.cos((2 * Math.PI * (m.frame - i * 0.5)) / BREATH) : 0.5
-    return mix(TRACK, accent, 0.08 + 0.16 * t)
-  }
-  // White added to fill cell i: the sheen while working, the sparkle while celebrating.
-  const shine = (i: number): number => {
-    if (party !== null) {
-      const d = ((party + 1) / PARTY_FRAMES) * (inner + 6) - 3 - i
-      return d >= 0 && d < 5 ? 0.8 * (1 - d / 5) : 0
-    }
-    if (!isMoving || full === 0) return 0
-    const d = (m.frame % (full + SHEEN_W)) - i
-    return d >= 0 && d < SHEEN_W ? 0.38 * Math.sin((Math.PI * (d + 0.5)) / SHEEN_W) : 0
-  }
-
-  // Each cell's background as painted, so the pill's caps round onto it.
-  const bg: number[] = [DEFAULT]
-  for (let i = 0; i < inner; i++) {
-    const x = i + 1
-    if (i < full) {
-      const c = mix(mix(dark, light, full > 1 ? i / (full - 1) : 1), WHITE, shine(i))
-      grid.set(x, 0, ' ', c, c)
-      bg.push(c)
-    } else if (i === full && part) {
-      // The leading edge: a partial block in the head's color on a soft glow.
-      const glow = mix(under(i), light, 0.16)
-      grid.set(x, 0, EIGHTHS[part - 1] ?? '▌', light, glow)
-      bg.push(glow)
-    } else {
-      const c = i === edge && edge > 0 ? mix(under(i), light, 0.08) : under(i)
-      grid.set(x, 0, ' ', c, c)
-      bg.push(c)
-    }
-  }
-  bg.push(DEFAULT)
-  grid.set(0, 0, '▐', TRACK, DEFAULT)
-  grid.set(width - 1, 0, '▌', TRACK, DEFAULT)
-  for (let t = 1; t < f.total; t++) {
-    const x = 1 + Math.round((inner * t) / f.total)
-    if (x > edge + 2 && x < width - 1) grid.set(x, 0, '╎', FAINT, bg[x] ?? TRACK)
-  }
-
-  // The pill rides just ahead of the edge while it fits there, so the edge
-  // shows; else it sits inside the fill, flush with its end.
-  const text = ` ${label} `
-  const pillW = Math.min(inner, [...text].length)
-  const ahead = edge + 2
-  const pillX = ahead + pillW + 1 <= width - 1 ? ahead : 1 + Math.max(0, Math.min(inner - pillW, edge - pillW))
-  ;[...text].slice(0, pillW).forEach((ch, k) => grid.set(pillX + k, 0, ch, WHITE, accent))
-  grid.set(pillX - 1, 0, '▐', accent, bg[pillX - 1] ?? DEFAULT)
-  if (pillX + pillW < width) grid.set(pillX + pillW, 0, '▌', accent, bg[pillX + pillW] ?? DEFAULT)
-  return grid.cells()
-}
-
-function lineCells(width: number, ratio: number | null, ctx: number, color: number): string {
-  const grid = new Grid(width, 1)
-  const filled = Math.round(width * (ratio ?? ctx / 100))
-  const fg = ratio === null ? 0x6a6a72 : color
-  for (let x = 0; x < width; x++) grid.set(x, 0, '━', x < filled ? fg : 0x38383e, DEFAULT)
-  return grid.cells()
-}
-
-// --- the band above the prompt.
-
-const STATUS: Record<string, { glyph: string; color: string }> = {
+export const STATUS: Record<string, { glyph: string; color: string }> = {
   running: { glyph: '●', color: '#5fbf8f' },
   done: { glyph: '✓', color: '#3B9C5F' },
   failed: { glyph: '✗', color: '#D0453F' },
-}
-
-export type BandProps = {
-  f: Flow
-  label: string
-  ratio: number
-  percent: string
-  isWorking: boolean
-  frame: number
-  // Frames into the finish's celebration, null outside it.
-  party: number | null
-  columns: number
-  crewButton: JSX.Element
-  dismiss: JSX.Element
-  look: Look
-  // Agents to list under the bar: the pane is open but too narrow to place.
-  waiting: AgentRun[]
-  at: number
-}
-
-const BAND_AGENTS = 6
-
-// One line per agent, for a terminal too narrow to seat the agents pane.
-function bandAgent(ui: Ui, p: BandProps, a: AgentRun): JSX.Element {
-  const { Box, Text } = ui
-  const { look } = p
-  const tier = look.tierOf(a.type)
-  const tint = look.colorOf(tier === 'other' && look.costumeOf(a.type) === 'explore' ? 'medium' : tier)
-  const status = STATUS[a.status] ?? STATUS.running!
-  const steps = a.stepTotal ? ` ${a.stepDone ?? 0}/${a.stepTotal}` : ''
-  const stats = `${look.ctxOf(a)}% ${look.fmtTime(look.elapsed(a, p.at))}`
-
-  return (
-    <Box key={`band-${a.id}`} flexDirection="row" gap={1}>
-      <Text color={status.color}>{status.glyph}</Text>
-      <Box flexGrow={1} flexShrink={1}>
-        <Text wrap="truncate-end">
-          {a.description || a.type}
-          <Text color={tint}> {tier === 'other' ? a.type : tier}</Text>
-          <Text dimColor>{steps}</Text>
-        </Text>
-      </Box>
-      <Box flexShrink={0}>
-        <Text dimColor>{stats}</Text>
-      </Box>
-    </Box>
-  )
-}
-
-export function terminalBand(ui: Ui, p: BandProps): JSX.Element {
-  const { Box, Text, Raster } = ui
-  const color = p.f.isFinished ? p.look.done : p.look.accent
-  const motion = { frame: p.frame, isWorking: p.isWorking || p.f.running > 0, party: p.party }
-  const mood: Mood = p.f.isFinished ? (p.party !== null ? 'party' : 'rest') : p.isWorking ? 'walk' : 'idle'
-  const titleW = Math.max(8, Math.min(28, p.f.title.length + 1, Math.floor(p.columns / 3)))
-  const barW = Math.max(10, p.columns - titleW - 26)
-
-  const bar = (
-    <Box flexDirection="row" gap={1}>
-      <Text color={color}>●</Text>
-      <Box width={titleW} flexShrink={0}>
-        <Text bold wrap="truncate-end">
-          {p.f.title}
-        </Text>
-      </Box>
-      <Raster key="savvy-bar" columns={barW} rows={1} cells={barCells(p.f, barW, p.label, p.ratio, rgbOf(color), motion)} />
-      <Text dimColor>{p.percent.padStart(4)}</Text>
-      <Raster key="savvy-mini" columns={6} rows={1} cells={miniCrabCells(p.frame, mood, rgbOf(p.look.done))} />
-      {p.crewButton}
-      {p.dismiss}
-    </Box>
-  )
-  if (p.waiting.length === 0) return bar
-
-  const more = p.waiting.length - BAND_AGENTS
-  return (
-    <Box flexDirection="column">
-      {bar}
-      {p.waiting.slice(0, BAND_AGENTS).map(a => bandAgent(ui, p, a))}
-      {more > 0 && <Text dimColor>  +{more}</Text>}
-    </Box>
-  )
 }
 
 // --- the agents pane.
@@ -414,6 +190,8 @@ export type PaneProps = {
   toggleOpen: (id: string) => void
 }
 
+// Below this many columns the four tiles would be cut off, so the numbers go on one line.
+const TILES_FROM = 60
 
 function tile(ui: Ui, key: string, label: string, value: string): JSX.Element {
   const { Box, Text } = ui
@@ -435,12 +213,19 @@ function agentCard(ui: Ui, p: PaneProps, a: AgentRun): JSX.Element {
   const model = a.effort ? `${look.modelName(a.model)} · ${a.effort}` : look.modelName(a.model)
   const steps = a.stepTotal ? `${a.stepDone ?? 0}/${a.stepTotal}${a.stepNote ? ' · ' + a.stepNote : ''}` : ''
   const stats = `ctx ${look.ctxOf(a)}% · ${look.fmtTokens(a.contextTokens)} ≈${look.fmtCost(a.costUsd)} ${look.fmtTime(look.elapsed(a, p.at))}`
-  const lineW = Math.max(10, p.columns - CRAB_COLS - 5)
+  const isRunning = a.status === 'running'
+  // A running card stands in a frame: a border and a pad on each side.
+  const lineW = Math.max(10, p.columns - CRAB_COLS - (isRunning ? 7 : 3))
   const crab = cardCrabCells(costume, tint, a.status, p.frame, partyFrame(a.endedAt, p.at), look.done)
   const isOpen = isFinished(a) && p.expanded.includes(a.id)
 
   return (
-    <Box key={a.id} flexDirection="row" gap={2} marginBottom={1}>
+    <Box
+      key={a.id}
+      flexDirection="row"
+      gap={2}
+      {...(isRunning ? { borderStyle: 'round', borderColor: breathe(rgbOf(tint), p.frame), paddingX: 1 } : { marginBottom: 1 })}
+    >
       <Raster key={`crab-${a.id}`} columns={CRAB_COLS} rows={CRAB_ROWS} cells={crab} />
       <Box flexDirection="column" flexGrow={1}>
         <Box flexDirection="row" justifyContent="space-between">
@@ -455,37 +240,28 @@ function agentCard(ui: Ui, p: PaneProps, a: AgentRun): JSX.Element {
           <Text wrap="truncate-end">{steps}</Text>
           <Text dimColor>{stats}</Text>
         </Box>
-        <Raster key={`line-${a.id}`} columns={lineW} rows={1} cells={lineCells(lineW, look.progressOf(a), look.ctxOf(a), rgbOf(tint))} />
+        <Raster key={`line-${a.id}`} columns={lineW} rows={1} cells={lineCells(lineW, look.progressOf(a), rgbOf(tint), isRunning ? p.frame : null)} />
         {isOpen && digestBlock(ui, a, lineW, look.s.noReport ?? 'No report yet')}
       </Box>
     </Box>
   )
 }
 
+// A queued task: one quiet row, numbered as planned, with what it waits for.
 function plannedCard(ui: Ui, p: PaneProps, pl: Planned): JSX.Element {
-  const { Box, Text, Raster } = ui
+  const { Box, Text } = ui
   const { look } = p
   const tier = pl.tier in look.tierColor ? pl.tier : 'other'
-  const tint = look.colorOf(tier)
-
   return (
-    <Box key={`plan-${pl.n}`} flexDirection="row" gap={2} marginBottom={1}>
-      <Raster key={`crab-plan-${pl.n}`} columns={CRAB_COLS} rows={CRAB_ROWS} cells={crabCells(tier, tint, 0, true)} />
-      <Box flexDirection="column" flexGrow={1}>
-        <Box flexDirection="row" justifyContent="space-between">
-          <Text bold dimColor wrap="truncate-end">
-            {pl.n}. {pl.title}
-          </Text>
-          <Text dimColor>◷</Text>
-        </Box>
-        <Text wrap="truncate-end">
-          <Text color={tint}>{tier}</Text>
-          <Text dimColor>
-            {' '}
-            {look.tierModel[tier] ?? ''}
-            {pl.after.length ? ` · ${look.s.after} ${pl.after.join(', ')}` : ''}
-          </Text>
+    <Box key={`plan-${pl.n}`} flexDirection="row" gap={1}>
+      <Text color={look.colorOf(tier)}>○</Text>
+      <Box flexGrow={1} flexShrink={1}>
+        <Text dimColor wrap="truncate-end">
+          {pl.n}. {pl.title}
         </Text>
+      </Box>
+      <Box flexShrink={0}>
+        <Text dimColor>{pl.after.length ? `${look.s.after} ${pl.after.join(', ')}` : look.s.queued}</Text>
       </Box>
     </Box>
   )
@@ -498,8 +274,8 @@ export function paneRows(p: { title: string; running: number; finished: number; 
   const header = (p.title !== '' ? 1 : 0) + 3 + 1
   if (p.isCompact) return header + 1
   const cards = (n: number, size: number) => (n > 0 ? 1 + n * size : 0)
-  const finished = p.finished > 0 ? 1 + (p.isDoneCollapsed ? 0 : p.finished * 5 + (p.open ?? 0)) : 0
-  return header + 1 + Math.max(1, cards(p.running, 5) + finished + cards(p.planned, 3))
+  const finished = p.finished > 0 ? 2 + (p.isDoneCollapsed ? 0 : p.finished * 5 + (p.open ?? 0)) : 0
+  return header + 1 + Math.max(1, cards(p.running, 6) + finished + (p.planned > 0 ? 2 + p.planned : 0))
 }
 
 export function terminalPane(ui: Ui, p: PaneProps): JSX.Element {
@@ -511,12 +287,18 @@ export function terminalPane(ui: Ui, p: PaneProps): JSX.Element {
   const header = (
     <Box flexDirection="column">
       {p.title !== '' && <Text bold>{p.title}</Text>}
+      {p.columns < TILES_FROM ? (
+        <Text dimColor wrap="truncate-end">
+          {[look.fmtCost(p.totals.session), `${look.fmtTokens(p.totals.tokens)} ${s.tokensWord}`, look.fmtTime(p.totals.time)].join(' · ')}
+        </Text>
+      ) : (
       <Box flexDirection="row" gap={1}>
         {tile(ui, 'active', s.active ?? 'Active', `≈${look.fmtCost(p.totals.active)}`)}
         {tile(ui, 'session', s.session ?? 'Session', look.fmtCost(p.totals.session))}
         {tile(ui, 'tokens', s.tokens ?? 'Tokens', look.fmtTokens(p.totals.tokens))}
         {tile(ui, 'time', s.time ?? 'Time', look.fmtTime(p.totals.time))}
       </Box>
+      )}
       {p.toggleCompact}
     </Box>
   )
@@ -546,11 +328,15 @@ export function terminalPane(ui: Ui, p: PaneProps): JSX.Element {
       {header}
       <Box flexDirection="column" marginTop={1}>
         {isEmpty && <Text dimColor>{s.empty}</Text>}
-        {p.running.length > 0 && <Text dimColor>{s.running} · {p.running.length}</Text>}
+        {p.running.length > 0 && <Text bold color="#5fd7af">{s.running} · {p.running.length}</Text>}
         {p.running.map(a => agentCard(ui, p, a))}
-        {p.finished.length > 0 && p.toggleDone}
+        {p.finished.length > 0 && <Box marginTop={1}>{p.toggleDone}</Box>}
         {!p.isDoneCollapsed && p.finished.map(a => agentCard(ui, p, a))}
-        {p.planned.length > 0 && <Text dimColor>{s.planned} · {p.planned.length}</Text>}
+        {p.planned.length > 0 && (
+          <Box marginTop={1}>
+            <Text bold dimColor>{s.planned} · {p.planned.length}</Text>
+          </Box>
+        )}
         {p.planned.map(pl => plannedCard(ui, p, pl))}
       </Box>
     </Box>

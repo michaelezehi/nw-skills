@@ -44,8 +44,9 @@ Call it at these moments. Fields left out keep their last value.
 | Re-plan, a redo, or a new gap phase | `tasks`, `total` |
 | End of the run | `finished: true`, `phase: "close"` |
 
-`tasks` is `[{ title, tier, after? }]` in plan order, numbered from 1.
-`after` lists the task numbers it waits for. **Each `title` must equal the
+`tasks` is `[{ title, tier, after?, state? }]` in plan order, numbered from 1.
+`after` lists the task numbers it waits for. `state` (`queued`, `running`, `done`) is for a
+task the driver does itself, so the board shows it running; a delegated task follows its run. **Each `title` must equal the
 `description` you pass to the Agent tool for that task, character for
 character**, or the panel cannot match the run to the planned row.
 

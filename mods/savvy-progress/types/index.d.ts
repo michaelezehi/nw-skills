@@ -4,6 +4,8 @@ export type PlannedTask = {
   title: string
   tier: string
   after: number[]
+  /** Where a step the driver does itself stands, when the reporter says. */
+  state?: 'queued' | 'running' | 'done'
 }
 
 export type Flow = {
@@ -49,6 +51,8 @@ export type Panel = {
   isCompact: boolean
   isDoneCollapsed: boolean
   autoOpenedFor: string
+  /** The rows of the board above the prompt are folded away. */
+  isBoardFolded?: boolean
   /** Finished runs whose card is open to show its digest. */
   expanded: string[]
 }

@@ -3,7 +3,7 @@ import type { EngineInterface, Register } from 'claude-code'
 const PROGRESS = 'mcp__savvy-progress__progress'
 const FLOW = { plugin: 'savvy-progress', key: 'flow' } as const
 
-type Row = { title: string; tier: string; isDone: boolean }
+type Row = { title: string; tier: string; isDone: boolean; isActive?: boolean }
 
 // The module's own memory of this session's rows; a reload starts it over.
 const s = {
@@ -68,7 +68,7 @@ async function report($: EngineInterface): Promise<void> {
       total: list.length,
       done,
       phase: isFinished ? 'close' : isDelegating ? 'delegate' : 'plan',
-      tasks: list.map(row => ({ title: row.title, tier: row.tier })),
+      tasks: list.map(row => ({ title: row.title, tier: row.tier, state: row.isDone ? 'done' : row.isActive ? 'running' : 'queued' })),
       ...(isFinished ? { finished: true } : {}),
     } as never)
   } catch {
@@ -89,7 +89,7 @@ export const register: Register = on => {
     const ran = await next(e)
 
     if (!e.agentId && ran.deny === undefined) {
-      s.todos = e.todos.map(todo => ({ title: todo.content, tier: 'careful', isDone: todo.status === 'completed' }))
+      s.todos = e.todos.map(todo => ({ title: todo.content, tier: 'careful', isDone: todo.status === 'completed', isActive: todo.status === 'in_progress' }))
       await report($)
     }
 
@@ -114,7 +114,7 @@ export const register: Register = on => {
 
     if (!e.agentId && ran.deny === undefined && row && e.status) {
       if (e.status === 'deleted') s.tasks.delete(e.taskId)
-      else s.tasks.set(e.taskId, { ...row, isDone: e.status === 'completed' })
+      else s.tasks.set(e.taskId, { ...row, isDone: e.status === 'completed', isActive: e.status === 'in_progress' })
       await report($)
     }
 

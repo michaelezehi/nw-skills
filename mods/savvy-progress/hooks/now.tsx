@@ -89,6 +89,10 @@ export async function mainCallDone($: EngineInterface, call: MainCall | null, ra
   await update($, main, p => ({ ...p, active: p.active.filter(c => c.id !== call.id), log: [...p.log, done].slice(-20) }))
 }
 
+export async function isMainBusy($: EngineInterface): Promise<boolean> {
+  return (await read($, main)).isBusy
+}
+
 export async function mainTurnDone($: EngineInterface): Promise<void> {
   const at = await $.clock.now()
   await update($, main, p => ({ ...p, isBusy: false, active: [], lastTurnMs: p.turnAt ? at - p.turnAt : 0 }))

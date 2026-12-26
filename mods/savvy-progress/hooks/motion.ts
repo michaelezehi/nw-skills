@@ -16,18 +16,19 @@ export const frameOf = (at: number): number => Math.floor(at / FRAME_MS)
 export const partyFrame = (endedAt: number | undefined, at: number): number | null =>
   endedAt !== undefined && endedAt > 0 && at >= endedAt && at - endedAt < CELEBRATE_MS ? Math.floor((at - endedAt) / FRAME_MS) : null
 
-// True while anything on screen animates: a worker runs, the flow has work out,
+// True while anything on screen animates: a worker runs, the flow has work out or the main
+// thread works on it,
 // a run finished or the flow closed under CELEBRATE_MS ago.
-export function isMoving(f: Flow | null, list: AgentRun[], at: number, finishedAt: number): boolean {
+export function isMoving(f: Flow | null, list: AgentRun[], at: number, finishedAt: number, isBusy = false): boolean {
   if (list.some(a => a.status === 'running')) return true
-  if (f && !f.isFinished && f.running > 0) return true
+  if (f && !f.isFinished && (f.running > 0 || isBusy)) return true
   if (list.some(a => a.status === 'done' && partyFrame(a.endedAt, at) !== null)) return true
   return f?.isFinished === true && partyFrame(finishedAt, at) !== null
 }
 
 export type MotionSource = {
   // Read fresh on every frame: what is on screen and when the flow last closed.
-  state: () => Promise<{ f: Flow | null; list: AgentRun[]; finishedAt: number }>
+  state: () => Promise<{ f: Flow | null; list: AgentRun[]; finishedAt: number; isBusy: boolean }>
   // Draws the frame at `at`, by writing the time the drawings read.
   draw: (at: number) => Promise<void>
 }
@@ -55,10 +56,10 @@ export function startMotion($: EngineInterface, src: MotionSource): Motion {
     if (timer !== mine || isStopped) return mine.cancel()
     isKicked = false
     const at = await $.clock.now()
-    const { f, list, finishedAt } = await src.state()
+    const { f, list, finishedAt, isBusy } = await src.state()
     if (timer !== mine || isStopped) return mine.cancel()
     await src.draw(at)
-    if (timer === mine && !isKicked && !isMoving(f, list, at, finishedAt)) {
+    if (timer === mine && !isKicked && !isMoving(f, list, at, finishedAt, isBusy)) {
       mine.cancel()
       timer = null
     }
@@ -70,8 +71,8 @@ export function startMotion($: EngineInterface, src: MotionSource): Motion {
     if (timer !== null || isStopped) return
     void (async () => {
       const at = await $.clock.now()
-      const { f, list, finishedAt } = await src.state()
-      if (timer !== null || isStopped || !isMoving(f, list, at, finishedAt)) return
+      const { f, list, finishedAt, isBusy } = await src.state()
+      if (timer !== null || isStopped || !isMoving(f, list, at, finishedAt, isBusy)) return
       const t: Timer = $.clock.every(FRAME_MS, () => void frame(t).catch(() => undefined))
       timer = t
     })().catch(() => undefined)

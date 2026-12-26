@@ -3,7 +3,9 @@ import type { AgentSpawnInput, On, RenderPropsOf } from 'claude-code'
 
 import type { AgentRun, Flow } from '../types'
 import { FRAME_MS, isMoving } from '../hooks/motion'
-import { barCells, cardCrabCells, miniCrabCells } from '../hooks/terminal'
+import { fitRows, rowsOf } from '../hooks/board'
+import { gradientBar, lineCells, shimmer } from '../hooks/swag'
+import { cardCrabCells, miniCrabCells } from '../hooks/terminal'
 
 const band: RenderPropsOf['AbovePrompt'] = {
   hasSurvey: false, isWorking: false, maxRows: 10, bodyColumns: 100,
@@ -34,6 +36,7 @@ const spawn = (description: string, subagentType: string) =>
 
 describe('terminal', () => {
   test('the band paints a raster bar and crab in the terminal, an SVG on the desktop', async ($, on) => {
+    mock.clock(on)
     on('ui.open', () => ({ value: { isPlaced: true } }))
     on('ui.panes', panes(true))
     await $.tool.call(plan as never)
@@ -60,7 +63,7 @@ describe('terminal', () => {
     const panel = await $.ui.mount({ plugin: 'savvy-progress', surface: 'terminal', component: 'Pane', requestId: 'savvy-agents', props: pane } as never)
     expect((await panel.find({ key: 'crab-a-Build the landing page' }))?.type).toBe('Raster')
     expect((await panel.find({ key: 'line-a-Build the landing page' }))?.type).toBe('Raster')
-    expect(await panel.find({ key: 'crab-plan-4' })).toBeDefined()
+    expect(await panel.find({ key: 'plan-4' })).toBeDefined()
     expect(await panel.find({ type: 'Text', text: /^Active$/ })).toBeDefined()
     expect(await panel.find({ type: 'Text', text: /^Session$/ })).toBeDefined()
   })
@@ -78,10 +81,9 @@ describe('terminal', () => {
     await $.agent.spawn(spawn('Build the landing page', 'savvy-flow:savvy-light'))
     await $.agent.spawn(spawn('Design the launch graphics', 'savvy-flow:savvy-medium'))
 
-    // At the first spawn: header 5, gap 1, running 1 + one card of 5,
-    // planned 1 + two of 3 (task 1 is done, task 3 is running).
-    // 19 for the cards, 7 for the Now section above them.
-    expect(opens[0]?.rows).toBe(26)
+    // The plan opens the pane: header 5, gap 1, the queued heading 2 and a row for each of 4,
+    // then 7 for the Now section above them.
+    expect(opens[0]?.rows).toBe(19)
     const row = await $.ui.mount({ plugin: 'savvy-progress', surface: 'terminal', component: 'AbovePrompt', props: band })
     expect(await row.find({ key: 'band-a-Build the landing page' })).toBeDefined()
     expect(await row.find({ key: 'band-a-Design the launch graphics' })).toBeDefined()
@@ -98,7 +100,6 @@ const runOf = (over: Partial<AgentRun>): AgentRun => ({
 })
 
 const DONE = '#5fbf8f'
-const ACCENT = 0x8f8cf4
 
 describe('motion', () => {
   test('the done crab waves for three seconds, then rests still', () => {
@@ -117,16 +118,20 @@ describe('motion', () => {
   })
 
   test('the bar moves while work is out and holds once finished and settled', () => {
-    const working = flowOf({})
-    const at = (frame: number) => barCells(working, 60, 'Tasks 1/4', 0.25, ACCENT, { frame, isWorking: true, party: null })
-    expect(at(0)).not.toBe(at(3))
-    expect(at(5)).toBe(at(5))
+    const bar = (frame: number, isMoving: boolean, party: number | null = null) => gradientBar(60, 0.25, { frame, isMoving, party })
+    expect(bar(0, true)).not.toBe(bar(5, true))
+    expect(bar(5, true)).toBe(bar(5, true))
+    expect(bar(0, false)).toBe(bar(5, false))
+    expect(bar(0, false, 4)).not.toBe(bar(0, false, 12))
+  })
 
-    const finished = flowOf({ done: 4, running: 0, isFinished: true, phase: 'close' })
-    const still = (frame: number) => barCells(finished, 60, 'Done', 1, 0x5fbf8f, { frame, isWorking: false, party: null })
-    expect(still(0)).toBe(still(3))
-    const party = (n: number) => barCells(finished, 60, 'Done', 1, 0x5fbf8f, { frame: 0, isWorking: false, party: n })
-    expect(party(4)).not.toBe(party(12))
+  test('a line with no reported steps moves while its agent runs, and rests after', () => {
+    expect(lineCells(20, null, 0x5fd7af, 2)).not.toBe(lineCells(20, null, 0x5fd7af, 6))
+    expect(lineCells(20, 1, 0x5fd7af, null)).toBe(lineCells(20, 1, 0x5fd7af, null))
+  })
+
+  test('the light on a title never drops a character', () => {
+    for (let i = 0; i < 60; i++) expect(shimmer('Launch kit', i).join('')).toBe('Launch kit')
   })
 
   test('nothing moves without a running worker or a fresh finish', () => {
@@ -134,6 +139,8 @@ describe('motion', () => {
     expect(isMoving(null, [], 10_000, 0)).toBe(false)
     expect(isMoving(idle, [], 10_000, 0)).toBe(false)
     expect(isMoving(flowOf({}), [], 10_000, 0)).toBe(true)
+    expect(isMoving(idle, [], 10_000, 0, true)).toBe(true)
+    expect(isMoving(null, [], 10_000, 0, true)).toBe(false)
     expect(isMoving(idle, [runOf({})], 10_000, 0)).toBe(true)
     expect(isMoving(idle, [runOf({ status: 'done', endedAt: 9_000 })], 10_000, 0)).toBe(true)
     expect(isMoving(idle, [runOf({ status: 'done', endedAt: 6_000 })], 10_000, 0)).toBe(false)
@@ -163,6 +170,46 @@ describe('motion', () => {
     await $.agent.spawn(spawn('Build the landing page', 'savvy-flow:savvy-light'))
     await settle()
     expect(frames.length).toBe(1)
+  })
+})
+
+describe('board', () => {
+  const tasks = ['Research', 'Design', 'Build', 'Review'].map((title, i) => ({ title, tier: 'light', after: i === 3 ? [1, 2, 3] : [] }))
+
+  test('a run places its own step; the reported count fills the silent ones in order', () => {
+    const rows = rowsOf(flowOf({ tasks, done: 1 }), [runOf({ id: 'b', description: 'Build' })], true)
+    expect(rows.map(r => r.status)).toEqual(['done', 'queued', 'running', 'queued'])
+  })
+
+  test('with nothing running, the first step free to start is next, only while work goes on', () => {
+    expect(rowsOf(flowOf({ tasks, done: 1 }), [], true).map(r => r.status)).toEqual(['done', 'next', 'queued', 'queued'])
+    expect(rowsOf(flowOf({ tasks, done: 1 }), [], false).map(r => r.status)).toEqual(['done', 'queued', 'queued', 'queued'])
+  })
+
+  test('a reported state wins over the count, and an agent outside the plan gets a row', () => {
+    const own = [{ ...tasks[0]!, state: 'done' as const }, { ...tasks[1]!, state: 'running' as const }, tasks[2]!]
+    const rows = rowsOf(flowOf({ tasks: own, done: 1 }), [runOf({ id: 'z', description: 'Extra' })], true)
+    expect(rows.map(r => r.status)).toEqual(['done', 'running', 'queued', 'running'])
+  })
+
+  test('short of room, what runs stays and queued rows give way, in plan order', () => {
+    const rows = rowsOf(flowOf({ tasks, done: 0 }), [runOf({ id: 'c', description: 'Build' })], true)
+    const { shown, more } = fitRows(rows, 2)
+    expect(shown.map(r => r.title)).toEqual(['Research', 'Build'])
+    expect(more).toBe(2)
+  })
+
+  test('the board draws its rows, and a click on the title folds them', async ($, on) => {
+    mock.clock(on)
+    on('ui.open', () => ({ value: { isPlaced: true } }))
+    on('ui.panes', panes(true))
+    await $.tool.call(plan as never)
+    const row = await $.ui.mount({ plugin: 'savvy-progress', surface: 'terminal', component: 'AbovePrompt', props: { ...band, maxRows: 30 } })
+    expect(await row.find({ key: 'row-2' })).toBeDefined()
+    expect(JSON.stringify(await row.drawn())).toContain('after 1, 2, 3')
+    await row.press({ key: 'savvy-fold' })
+    expect(await row.find({ key: 'row-2' })).toBeUndefined()
+    expect(await row.find({ key: 'savvy-bar' })).toBeDefined()
   })
 })
 

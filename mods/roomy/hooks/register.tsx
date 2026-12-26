@@ -10,7 +10,7 @@ import { parseBlocks } from './parse'
 import { THEMES, VARIANTS } from './theme'
 
 const themeAtom = atom({ plugin: 'roomy', key: 'theme' } as const, 'aurora' as ThemeName)
-const variantAtom = atom({ plugin: 'roomy', key: 'variant' } as const, 'airy' as Variant)
+const variantAtom = atom({ plugin: 'roomy', key: 'variant' } as const, 'pastel' as Variant)
 
 const openAtom = atom({ plugin: 'roomy', key: 'open' } as const, [] as number[])
 
@@ -39,7 +39,7 @@ export const register: Register = on => {
     if (isTheme(theme)) await update($, themeAtom, () => theme)
     if (isVariant(variant)) await update($, variantAtom, () => variant)
     await $.command
-      .register({ name: 'tables', description: 'How tables and charts look: a theme, a variant, or both', argumentHint: '[aurora | ocean | sunset | forest | mono] [airy | stripes | cards]' })
+      .register({ name: 'tables', description: 'How tables and charts look: a theme, a variant, or both', argumentHint: '[aurora | ocean | sunset | forest | mono] [pastel | airy | stripes | cards]' })
       .catch(() => undefined)
     return started
   })

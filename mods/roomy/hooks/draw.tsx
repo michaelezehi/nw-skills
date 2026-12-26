@@ -4,8 +4,8 @@ import type { Elements } from 'claude-code'
 import type { Variant } from '../types'
 import { fitColumns, plain, spansOf, widthOf } from './parse'
 import type { Align, Chart, Table } from './parse'
-import { DASH, FG, INK, MUTED, RULE, STRIPE, TONES, TRACK, toneOf } from './theme'
-import type { Theme } from './theme'
+import { DASH, FG, INK, MUTED, RULE, STRIPE, TRACK, darkInks, pastelInks, toneOf } from './theme'
+import type { Inks, Theme } from './theme'
 
 type Ui = Elements['terminal']
 
@@ -25,24 +25,24 @@ const percentOf = (cell: string): number | null => {
   return m && Number(m[1]) <= 100 ? Number(m[1]) : null
 }
 
-function cellText(ui: Ui, t: Theme, cell: string, isName: boolean, key: string): JSX.Element {
+function cellText(ui: Ui, ink: Inks, cell: string, isName: boolean, key: string): JSX.Element {
   const { Text, Link } = ui
   const tone = toneOf(plain(cell))
   if (tone !== null)
     return (
-      <Text key={key} color={INK} backgroundColor={TONES[tone]} bold>
+      <Text key={key} color={ink.onTone} backgroundColor={ink.tones[tone]} bold>
         {` ${plain(cell).trim()} `}
       </Text>
     )
   return (
-    <Text key={key} color={isName ? t.name : FG} bold={isName}>
+    <Text key={key} color={isName ? ink.name : ink.text} bold={isName}>
       {spansOf(cell).map((s, i) =>
         s.kind === 'link' ? (
           <Link key={`${key}-${i}`} href={s.href!}>
             {s.text}
           </Link>
         ) : (
-          <Text key={`${key}-${i}`} color={s.kind === 'code' ? t.code : undefined} bold={isName || s.kind === 'bold'}>
+          <Text key={`${key}-${i}`} color={s.kind === 'code' ? ink.code : undefined} bold={isName || s.kind === 'bold'}>
             {s.text}
           </Text>
         ),
@@ -51,41 +51,77 @@ function cellText(ui: Ui, t: Theme, cell: string, isName: boolean, key: string):
   )
 }
 
+/**
+ * The line where two fills meet, half a row of each: every row gets half a row of padding above
+ * and below it for the cost of one line. An absent fill is the terminal's own.
+ */
+function seam(ui: Ui, width: number, above: string | null, below: string | null, key: string): JSX.Element {
+  const { Text } = ui
+  return (
+    <Text key={key} color={above ?? below ?? FG} {...(above && below ? { backgroundColor: below } : {})}>
+      {(above ? '▀' : '▄').repeat(width)}
+    </Text>
+  )
+}
+
 export function tableBlock(ui: Ui, t: Theme, variant: Variant, table: Table, columns: number, key: string): JSX.Element {
   const { Box, Text } = ui
+  const isPastel = variant === 'pastel'
+  const ink = isPastel ? pastelInks(t) : darkInks(t)
+  const pad = isPastel ? PAD + 1 : PAD
   // A status pill takes a cell of its own colour on each side, a percentage a bar beside it.
   const hasBar = table.header.map((_, i) => table.rows.some(r => percentOf(r[i] ?? '') !== null))
   const extra = table.header.map((_, i) => (hasBar[i] ? BAR + 1 : table.rows.some(r => toneOf(plain(r[i] ?? '')) !== null) ? 2 : 0))
-  const chrome = 2 + table.header.length * PAD * 2 + extra.reduce((a, b) => a + b, 0)
+  const chrome = 2 + table.header.length * pad * 2 + extra.reduce((a, b) => a + b, 0)
   const widths = variant === 'cards' ? null : fitColumns(table, columns - chrome)
-  if (widths === null) return tableCards(ui, t, table, key)
+  if (widths === null) return tableCards(ui, t, table, columns, key, isPastel)
 
-  const outer = widths.map((w, i) => w + extra[i]! + PAD * 2)
+  const outer = widths.map((w, i) => w + extra[i]! + pad * 2)
   const total = outer.reduce((a, b) => a + b, 0)
   const row = (cells: string[], r: number): JSX.Element => (
-    <Box key={`${key}-row-${r}`} flexDirection="row" width={total} backgroundColor={variant === 'stripes' && r % 2 === 1 ? STRIPE : undefined}>
+    <Box key={`${key}-row-${r}`} flexDirection="row" width={total} backgroundColor={isPastel ? t.pastel.rows[r % 2] : variant === 'stripes' && r % 2 === 1 ? STRIPE : undefined}>
       {cells.map((cell, i) => {
         const percent = percentOf(cell)
         return (
-          <Box key={`${key}-${r}-${i}`} width={outer[i]} paddingX={PAD} flexShrink={0} flexDirection="row" gap={1} justifyContent={JUSTIFY[table.align[i]!]}>
+          <Box key={`${key}-${r}-${i}`} width={outer[i]} paddingX={pad} flexShrink={0} flexDirection="row" gap={1} justifyContent={JUSTIFY[table.align[i]!]}>
             {percent !== null && (
-              <Box width={BAR} flexShrink={0} backgroundColor={TRACK}>
-                <Text color={t.series[0]}>{barText(percent / 100, BAR)}</Text>
+              <Box width={BAR} flexShrink={0} backgroundColor={ink.track}>
+                <Text color={ink.bar}>{barText(percent / 100, BAR)}</Text>
               </Box>
             )}
-            {cellText(ui, t, cell, i === 0, `${key}-${r}-${i}-text`)}
+            {cellText(ui, ink, cell, i === 0, `${key}-${r}-${i}-text`)}
           </Box>
         )
       })}
     </Box>
   )
 
+  if (isPastel) {
+    const { deep, rows } = t.pastel
+    return (
+      <Box key={key} flexDirection="column">
+        {seam(ui, total, null, deep, `${key}-top`)}
+        <Box key={`${key}-head`} flexDirection="row" width={total} backgroundColor={deep}>
+          {table.header.map((cell, i) => (
+            <Box key={`${key}-head-${i}`} width={outer[i]} paddingX={pad} flexShrink={0} justifyContent={JUSTIFY[table.align[i]!]}>
+              <Text color="#ffffff" bold>
+                {plain(cell)}
+              </Text>
+            </Box>
+          ))}
+        </Box>
+        {table.rows.flatMap((cells, r) => [seam(ui, total, r === 0 ? deep : rows[(r - 1) % 2]!, rows[r % 2]!, `${key}-seam-${r}`), row(cells, r)])}
+        {seam(ui, total, rows[(table.rows.length - 1) % 2]!, null, `${key}-end`)}
+      </Box>
+    )
+  }
+
   return (
     <Box key={key} flexDirection="row">
       <Box key={`${key}-frame`} flexDirection="column" borderStyle="round" borderColor={t.frame}>
         <Box key={`${key}-head`} flexDirection="row" width={total} backgroundColor={t.head}>
           {table.header.map((cell, i) => (
-            <Box key={`${key}-head-${i}`} width={outer[i]} paddingX={PAD} flexShrink={0} justifyContent={JUSTIFY[table.align[i]!]}>
+            <Box key={`${key}-head-${i}`} width={outer[i]} paddingX={pad} flexShrink={0} justifyContent={JUSTIFY[table.align[i]!]}>
               <Text color={INK} bold>
                 {plain(cell)}
               </Text>
@@ -108,14 +144,16 @@ export function tableBlock(ui: Ui, t: Theme, variant: Variant, table: Table, col
 }
 
 /** A block a row, dashed lines between: the first cell as its title, the others beside their column's name. */
-function tableCards(ui: Ui, t: Theme, table: Table, key: string): JSX.Element {
+function tableCards(ui: Ui, t: Theme, table: Table, columns: number, key: string, isPastel: boolean): JSX.Element {
+  const ink = isPastel ? pastelInks(t) : darkInks(t)
+  const fill = (r: number): string => t.pastel.rows[r % 2]!
   const { Box, Text } = ui
   const labels = table.header.slice(1).map(plain)
   const labelW = Math.min(20, Math.max(...labels.map(widthOf)))
   return (
-    <Box key={key} flexDirection="column" paddingX={1}>
+    <Box key={key} flexDirection="column" paddingX={isPastel ? 0 : 1}>
       {table.rows.flatMap((cells, r) => [
-        ...(r > 0
+        ...(isPastel ? [seam(ui, columns, r === 0 ? null : fill(r - 1), fill(r), `${key}-seam-${r}`)] : r > 0
           ? [
               <Box key={`${key}-dash-${r}`} height={1} marginY={1} overflow="hidden">
                 <Text color={DASH} wrap="truncate">
@@ -124,22 +162,23 @@ function tableCards(ui: Ui, t: Theme, table: Table, key: string): JSX.Element {
               </Box>,
             ]
           : []),
-        <Box key={`${key}-card-${r}`} flexDirection="column">
-          {cellText(ui, t, cells[0] || plain(table.header[0] ?? ''), true, `${key}-${r}-0`)}
+        <Box key={`${key}-card-${r}`} flexDirection="column" {...(isPastel ? { width: columns, paddingX: PAD + 1, backgroundColor: fill(r) } : {})}>
+          {cellText(ui, ink, cells[0] || plain(table.header[0] ?? ''), true, `${key}-${r}-0`)}
           {labels.map((label, i) =>
             cells[i + 1] ? (
               <Box key={`${key}-${r}-${i + 1}-line`} flexDirection="row" gap={2}>
                 <Box width={labelW} flexShrink={0}>
-                  <Text color={MUTED}>{label}</Text>
+                  <Text color={ink.label}>{label}</Text>
                 </Box>
                 <Box flexGrow={1} flexShrink={1}>
-                  {cellText(ui, t, cells[i + 1]!, false, `${key}-${r}-${i + 1}`)}
+                  {cellText(ui, ink, cells[i + 1]!, false, `${key}-${r}-${i + 1}`)}
                 </Box>
               </Box>
             ) : null,
           )}
         </Box>,
       ])}
+      {isPastel && seam(ui, columns, fill(table.rows.length - 1), null, `${key}-end`)}
     </Box>
   )
 }

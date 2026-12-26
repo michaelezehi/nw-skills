@@ -3,7 +3,7 @@ import type { On } from 'claude-code'
 
 import { barText } from '../hooks/draw'
 import { fitColumns, parseBlocks, readChart, spansOf, splitCells } from '../hooks/parse'
-import { toneOf } from '../hooks/theme'
+import { THEMES, pastelInks, toneOf } from '../hooks/theme'
 
 const TABLE = '| Area | Checks | State |\n|---|---|---|\n| Forms | 12 | done |\n| Uploads | 1,204 | blocked |'
 const REPLY = `Here is where it stands.\n\n${TABLE}\n\n- ${'a long point about one thing '.repeat(3)}\n- ${'a long point about another '.repeat(3)}\n\n\`\`\`sh\nls\n\n# | a | b |\n\`\`\`\n\nDone.`
@@ -84,8 +84,35 @@ describe('drawing', () => {
   const mount = ($: Parameters<Parameters<typeof test>[1]>[0], text: string, columns = 120) =>
     $.ui.mount({ plugin: 'roomy', surface: 'terminal', component: 'AssistantMessage', requestId: 'm', viewport: { columns, rows: 40 }, props: { text, isFirstOfReply: true } } as never)
 
-  test('a table draws framed with a filled header; the engine draws the rest, each button its own key', async ($, on) => {
+  test('pastel rows take turns, meet in a seam of both colours, and hold every cell', async ($, on) => {
+    world(on)
+    const msg = await mount($, TABLE)
+    const [a, b] = THEMES.aurora.pastel.rows
+    expect((await msg.find({ key: 'table-0-row-0' }))?.props.backgroundColor).toBe(a)
+    expect((await msg.find({ key: 'table-0-row-1' }))?.props.backgroundColor).toBe(b)
+    const drawn = JSON.stringify(await msg.drawn())
+    expect(drawn).toContain(`"color":"${a}","backgroundColor":"${b}"`)
+    for (const cell of ['Forms', '1,204', 'blocked']) expect(drawn).toContain(cell)
+    expect(await msg.find({ key: 'table-0-frame' })).toBeUndefined()
+  })
+
+  test('every theme reads on its pastels: 4.5 to 1 or better', () => {
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const ratio = (x: string, y: string) => (Math.max(lum(x), lum(y)) + 0.05) / (Math.min(lum(x), lum(y)) + 0.05)
+    for (const t of Object.values(THEMES)) {
+      const ink = pastelInks(t)
+      for (const row of t.pastel.rows) for (const c of [ink.text, ink.name, ink.label]) expect(ratio(c, row)).toBeGreaterThan(4.5)
+      expect(ratio('#ffffff', t.pastel.deep)).toBeGreaterThan(4.5)
+      for (const c of Object.values(ink.tones)) expect(ratio('#ffffff', c)).toBeGreaterThan(4.5)
+    }
+  })
+
+  test('the airy table draws framed with a filled header; the engine draws the rest, each button its own key', async ($, on) => {
     const { asked } = world(on)
+    await $.command.run({ command: 'tables', args: 'airy' } as never)
     const msg = await mount($, REPLY)
     expect((await msg.find({ key: 'table-1-frame' }))?.props.borderStyle).toBe('round')
     expect((await msg.find({ key: 'table-1-head' }))?.props.backgroundColor).toBe('#5fd7d7')

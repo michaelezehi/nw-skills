@@ -81,14 +81,14 @@ export async function filesUnder(
   return (
     <Box flexDirection="column">
       {body}
-      <Box flexDirection="column" marginTop={1}>
+      <Box flexDirection="column" marginTop={1} paddingLeft={1}>
         <Box flexDirection="row" justifyContent="space-between">
           <Text dimColor wrap="truncate-end">
             Files{writes ? ` · ${writes} edited` : ''}
           </Text>
-          <Box flexDirection="row" gap={1}>
-            <Button key="files-more" label={f.more ? 'less' : 'more'} plain onPress={() => update($, files, p => ({ ...p, more: !p.more }))} />
-            <Button key="files-hide" label="hide" plain onPress={() => update($, files, p => ({ ...p, more: false, dismissedId: p.log.at(-1)?.id ?? 0 }))} />
+          <Box flexDirection="row" gap={2}>
+            <Button key="files-more" label={f.more ? 'less' : 'more'} plain dimColor onPress={() => update($, files, p => ({ ...p, more: !p.more }))} />
+            <Button key="files-hide" label="hide" plain dimColor onPress={() => update($, files, p => ({ ...p, more: false, dismissedId: p.log.at(-1)?.id ?? 0 }))} />
           </Box>
         </Box>
         {shown.map(t => (

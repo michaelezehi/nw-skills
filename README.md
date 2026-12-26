@@ -139,7 +139,8 @@ claude plugin install savvy-progress@nw-skills
 | [`callouts`](mods/callouts/hooks/register.tsx) | Holds everything a reply marks for you (`> [!ACTION]`, `[!ASK]`, `[!INPUT]`, `[!SECRET]`, `[!REVIEW]`) in one card above the prompt, with round buttons and the `(recommended)` option first and filled. A note typed on the card reaches Claude while it works. `/buttons` picks round, pill or flat. | Original |
 | [`calm`](mods/calm/README.md) | Folds earlier replies to a line, quiets meters and suggestions while Claude works or waits on you, rounds other mods' buttons above the prompt, and lays out the Plan pane as spaced sections. List it first in `enabledPlugins`. | Original |
 | [`roomy`](mods/roomy/README.md) | Draws a reply's tables, simple charts and code as themed, padded panels, with a blank row between blocks. `/tables` picks a theme and a variant. List it, `readout` and `tracker` before any mod that draws whole replies, such as skins. | Original |
-| [`canvas`](mods/canvas/README.md) | Draws a quiet pixel scene (night, reef or garden) in the terminal's blank cells behind the chat, moving only while Claude works, and a pixel welcome screen. `/canvas` picks the scene. | Original |
+| [`canvas`](mods/canvas/README.md) | Draws a quiet pixel scene (night, reef, garden, snow, sakura, autumn, city, space or arcade) in the terminal's blank cells behind the chat, moving only while Claude works, and a pixel welcome screen. `/canvas` picks the scene. | Original |
+| [`flags`](mods/flags/README.md) | Plants a numbered pixel checkpoint flag beside each message you type, folds long ones once you send the next, and puts arrows and a list above the prompt to jump between them. `/flag 3` jumps by number. | Original |
 
 The skills and commands report to the progress panel by the rules in [`references/progress-panel.md`](references/progress-panel.md). Copy it to `~/.claude/references/`. Without savvy-progress installed they skip it.
 

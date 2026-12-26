@@ -4,7 +4,7 @@ import type { Elements } from 'claude-code'
 import type { Variant } from '../types'
 import { fitColumns, plain, spansOf, widthOf } from './parse'
 import type { Align, Chart, Table } from './parse'
-import { FG, INK, MUTED, RULE, STRIPE, TONES, TRACK, toneOf } from './theme'
+import { DASH, FG, INK, MUTED, RULE, STRIPE, TONES, TRACK, toneOf } from './theme'
 import type { Theme } from './theme'
 
 type Ui = Elements['terminal']
@@ -107,15 +107,24 @@ export function tableBlock(ui: Ui, t: Theme, variant: Variant, table: Table, col
   )
 }
 
-/** A card a row: the first cell as its title, the others under it, each beside its column's name. */
+/** A block a row, dashed lines between: the first cell as its title, the others beside their column's name. */
 function tableCards(ui: Ui, t: Theme, table: Table, key: string): JSX.Element {
   const { Box, Text } = ui
   const labels = table.header.slice(1).map(plain)
   const labelW = Math.min(20, Math.max(...labels.map(widthOf)))
   return (
-    <Box key={key} flexDirection="column">
-      {table.rows.map((cells, r) => (
-        <Box key={`${key}-card-${r}`} flexDirection="column" borderStyle="round" borderColor={t.series[r % t.series.length]} paddingX={PAD}>
+    <Box key={key} flexDirection="column" paddingX={1}>
+      {table.rows.flatMap((cells, r) => [
+        ...(r > 0
+          ? [
+              <Box key={`${key}-dash-${r}`} height={1} marginY={1} overflow="hidden">
+                <Text color={DASH} wrap="truncate">
+                  {'╌ '.repeat(200)}
+                </Text>
+              </Box>,
+            ]
+          : []),
+        <Box key={`${key}-card-${r}`} flexDirection="column">
           {cellText(ui, t, cells[0] || plain(table.header[0] ?? ''), true, `${key}-${r}-0`)}
           {labels.map((label, i) =>
             cells[i + 1] ? (
@@ -129,8 +138,8 @@ function tableCards(ui: Ui, t: Theme, table: Table, key: string): JSX.Element {
               </Box>
             ) : null,
           )}
-        </Box>
-      ))}
+        </Box>,
+      ])}
     </Box>
   )
 }

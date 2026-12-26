@@ -27,6 +27,7 @@ export const INK = '#000000'
 export const FG = '#eeeeee'
 export const MUTED = '#8a8a8a'
 export const RULE = '#444444'
+export const DASH = '#585858'
 export const STRIPE = '#262626'
 export const TRACK = '#303030'
 

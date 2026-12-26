@@ -50,17 +50,20 @@ describe('draw', () => {
     return { drawn, msg: $.ui.mount({ plugin: 'readout', surface: 'terminal', component: 'AssistantMessage', props: { text: REPLY, isFirstOfReply: true } } as never) }
   }
 
-  test('rows draw as folded cards: chip, one-line summary, the rest hidden until opened', async ($, on) => {
+  test('rows draw folded, a dashed line between and no box: chip, one-line summary, the rest hidden until opened', async ($, on) => {
     const { drawn, msg: m } = mount($, on)
     const msg = await m
     expect((await msg.find({ type: 'Text', text: /^ crush-crm $/ }))?.props.backgroundColor).toBe(NEON[1])
     expect(await msg.find({ key: 'fold-1-1' })).toBeUndefined()
     expect(await msg.find({ type: 'Button', label: /^convex 1\.51 changed the client method types, so src\/lib\/client\.ts needed a fix to match\.$/ })).toBeUndefined()
+    expect(await msg.find({ key: 'rule-1-0' })).toBeUndefined()
+    expect(await msg.find({ key: 'rule-1-1' })).toBeDefined()
+    expect(JSON.stringify(await msg.drawn())).not.toContain('borderStyle')
     expect(drawn).toContain('Six projects now run next 16.4.6.')
     expect(drawn).not.toContain('optic-qa-ai was already on 16.4.6.')
   })
 
-  test('a failure label gets a warning icon and a red border', async ($, on) => {
+  test('a failure label gets a warning icon', async ($, on) => {
     const msg = await mount($, on).msg
     expect(await msg.find({ type: 'Text', text: '⚠' })).toBeDefined()
     expect(await msg.find({ key: 'card-1-3' })).toBeDefined()

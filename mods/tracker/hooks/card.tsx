@@ -1,5 +1,5 @@
 // The progress card itself: a bold title with its status dot and a count pill, a gradient bar,
-// the metric line, then numbered steps, each with its badge. An older card is one line.
+// the metric line, then numbered steps under dashed lines, each with its badge. An older card is one line.
 import type { Elements } from 'claude-code'
 
 import type { Status, Tracker } from '../types'
@@ -12,7 +12,7 @@ export const STOPS = ['#34d399', '#22d3ee', '#818cf8']
 // Exact greys: a 256-colour terminal rounds a tinted one to something else.
 const FG = '#eeeeee'
 const MUTED = '#8a8a8a'
-const LINE = '#444444'
+const LINE = '#585858'
 const TRACK = '#303030'
 const CELLS = 48
 
@@ -88,6 +88,11 @@ export function trackerCard(ui: Ui, p: CardInput): JSX.Element {
     const isOpen = canOpen && (i === start) !== p.flipped.has(flipOf(p.card, i))
     const label = `${s.n}. ${s.title}`
     rows.push(
+      <Box key={`rule-${i}`} height={1} overflow="hidden">
+        <Text color={LINE} wrap="truncate">
+          {'╌ '.repeat(200)}
+        </Text>
+      </Box>,
       <Box key={`step-${i}`} flexDirection="column">
         <Box flexDirection="row" gap={1}>
           <Box flexShrink={0}>
@@ -122,7 +127,7 @@ export function trackerCard(ui: Ui, p: CardInput): JSX.Element {
   }
 
   return (
-    <Box key={`tracker-card${id}`} flexDirection="column" borderStyle="round" borderColor={LINE} paddingX={2} paddingY={1}>
+    <Box key={`tracker-card${id}`} flexDirection="column" marginY={1} paddingX={1}>
       <Box flexDirection="row" gap={1}>
         <Box flexShrink={0}>
           <Text color={headTone.dot}>{isDone ? '●' : t.status === 'queued' ? '○' : '◐'}</Text>
@@ -149,9 +154,7 @@ export function trackerCard(ui: Ui, p: CardInput): JSX.Element {
           </Box>
         )}
       </Box>
-      <Box flexDirection="column" rowGap={1}>
-        {rows}
-      </Box>
+      {rows}
     </Box>
   )
 }

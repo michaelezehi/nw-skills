@@ -201,18 +201,12 @@ function agentCard(ui: Ui, p: PaneProps, a: AgentRun): JSX.Element {
   const steps = a.stepTotal ? `${a.stepDone ?? 0}/${a.stepTotal}${a.stepNote ? ' · ' + a.stepNote : ''}` : ''
   const stats = `ctx ${look.ctxOf(a)}% · ${look.fmtTokens(a.contextTokens)} ≈${look.fmtCost(a.costUsd)} ${look.fmtTime(look.elapsed(a, p.at))}`
   const isRunning = a.status === 'running'
-  // A running card stands in a frame: a border and a pad on each side.
-  const lineW = Math.max(10, p.columns - CRAB_COLS - (isRunning ? 7 : 3))
+  const lineW = Math.max(10, p.columns - CRAB_COLS - 3)
   const crab = cardCrabCells(costume, tint, a.status, p.frame, partyFrame(a.endedAt, p.at), look.done)
   const isOpen = isFinished(a) && p.expanded.includes(a.id)
 
   return (
-    <Box
-      key={a.id}
-      flexDirection="row"
-      gap={2}
-      {...(isRunning ? { borderStyle: 'round', borderColor: breathe(rgbOf(tint), p.frame), paddingX: 1 } : { marginBottom: 1 })}
-    >
+    <Box key={a.id} flexDirection="row" gap={2} marginBottom={1}>
       <Raster key={`crab-${a.id}`} columns={CRAB_COLS} rows={CRAB_ROWS} cells={crab} />
       <Box flexDirection="column" flexGrow={1}>
         <Box flexDirection="row" justifyContent="space-between">
@@ -261,7 +255,7 @@ export function paneRows(p: { title: string; running: number; finished: number; 
   const header = (p.title !== '' ? 1 : 0) + 3
   if (p.isCompact) return header + 1
     const finished = p.finished > 0 ? 2 + (p.isDoneCollapsed ? 0 : p.finished * 5 + (p.open ?? 0)) : 0
-  return header + 1 + Math.max(1, p.running * 6 + finished + (p.planned > 0 ? 2 + p.planned : 0))
+  return header + 1 + Math.max(1, p.running * 7 + finished + (p.planned > 0 ? 2 + p.planned : 0))
 }
 
 export function terminalPane(ui: Ui, p: PaneProps): JSX.Element {
@@ -335,7 +329,15 @@ export function terminalPane(ui: Ui, p: PaneProps): JSX.Element {
     <Box flexDirection="column">
       {header}
       <Box flexDirection="column" marginTop={1}>
-        {p.running.map(a => agentCard(ui, p, a))}
+        {p.running.flatMap(a => [
+          agentCard(ui, p, a),
+          // The dashed line under a running agent glows in its tier's colour.
+          <Box key={`rule-${a.id}`} height={1} marginBottom={1} overflow="hidden">
+            <Text color={breathe(rgbOf(look.colorOf(look.tierOf(a.type))), p.frame)} wrap="truncate">
+              {'╌ '.repeat(200)}
+            </Text>
+          </Box>,
+        ])}
         {p.finished.length > 0 && <Box marginTop={1}>{p.toggleDone}</Box>}
         {!p.isDoneCollapsed && p.finished.map(a => agentCard(ui, p, a))}
         {p.planned.length > 0 && (

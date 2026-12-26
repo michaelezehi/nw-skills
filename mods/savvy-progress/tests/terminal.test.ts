@@ -82,9 +82,9 @@ describe('terminal', () => {
     await $.agent.spawn(spawn('Build the landing page', 'savvy-flow:savvy-light'))
     await $.agent.spawn(spawn('Design the launch graphics', 'savvy-flow:savvy-medium'))
 
-    // The plan alone opens nothing; the first agent does, once: a title, header 3 and a gap, a
-    // framed card of 6, the queued heading 2 and a row for each of 3, then 3 for the main thread.
-    expect(opens.map(o => o.rows)).toEqual([19])
+    // The plan alone opens nothing; the first agent does, once: a title, header 3 and a gap, an
+    // agent of 7 with its rule, the queued heading 2 and a row for each of 3, then 3 for the main thread.
+    expect(opens.map(o => o.rows)).toEqual([20])
     const row = await $.ui.mount({ plugin: 'savvy-progress', surface: 'terminal', component: 'AbovePrompt', props: band })
     expect(await row.find({ key: 'band-a-Build the landing page' })).toBeDefined()
     expect(await row.find({ key: 'band-a-Design the launch graphics' })).toBeDefined()

@@ -1,7 +1,7 @@
-// readout: a reply's run of `**label:** text` lines draws as folded cards. Each card shows its
+// readout: a reply's run of `**label:** text` lines draws as folded rows, a dashed line between them. Each row shows its
 // label chip and a one-line summary; a click opens the rest, drawn by the engine so inline code
-// and links keep their look. While a card is open the others go quiet in zinc. A label that
-// names a failure gets a warning icon and a red border. A single labelled line stays markdown.
+// and links keep their look. While a row is open the others go quiet in zinc. A label that
+// names a failure gets a warning icon and a red chip. A single labelled line stays markdown.
 import { atom, memberOf, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
@@ -13,7 +13,8 @@ export const ZINC = { line: '#3f3f46', quiet: '#71717a', chip: '#52525b' }
 const INK = '#0b1417'
 const FG = '#e4e4e7'
 const ERROR = '#f87171'
-const LABEL_MAX = 24
+const LABEL_MAX = 32
+const DASH = '#585858'
 
 const openAtom = atom({ plugin: 'readout', key: 'open' } as const, [] as string[])
 
@@ -45,14 +46,16 @@ export const register: Register = on => {
         const summary = summaryOf(r.text)
         const hasMore = summary !== plainOf(r.text)
         const chevron = hasMore ? (isOpen ? '▾' : '▸') : ' '
+        if (j > 0)
+          cards.push(
+            <Box key={`rule-${key}`} height={1} marginY={1} overflow="hidden">
+              <Text color={DASH} wrap="truncate">
+                {'╌ '.repeat(200)}
+              </Text>
+            </Box>,
+          )
         cards.push(
-          <Box
-            key={`card-${key}`}
-            flexDirection="column"
-            borderStyle="round"
-            borderColor={isAlert && !isQuiet ? ERROR : ZINC.line}
-            paddingX={1}
-          >
+          <Box key={`card-${key}`} flexDirection="column" paddingX={1}>
             <Box flexDirection="row" gap={1}>
               <Box flexShrink={0}>
                 <Text color={isQuiet ? ZINC.quiet : color}>{isAlert ? '⚠' : chevron}</Text>
@@ -81,7 +84,7 @@ export const register: Register = on => {
         )
       }
       parts.push(
-        <Box key={`readout-${i}`} flexDirection="column" marginY={1}>
+        <Box key={`readout-${i}`} flexDirection="column" marginY={1} paddingRight={1}>
           {cards}
         </Box>,
       )

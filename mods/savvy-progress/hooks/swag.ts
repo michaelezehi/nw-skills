@@ -1,4 +1,4 @@
-// The moving parts: the gradient bar, an agent's line, a breathing border, a spinner and the
+// The moving parts: the gradient bar, an agent's line, a breathing rule, a spinner and the
 // light that crosses a title. Each is a pure function of its inputs and the frame.
 import { DEFAULT, Grid, TRACK, WHITE, mix, rgbOf } from './cells'
 import { CELEBRATE_MS, FRAME_MS } from './motion'
@@ -73,7 +73,7 @@ export function lineCells(width: number, ratio: number | null, color: number, fr
 
 const BREATH = 24
 
-/** A running card's border: its tier's colour, rising and falling over three seconds. */
+/** The rule under a running agent: its tier's colour, rising and falling over three seconds. */
 export function breathe(color: number, frame: number): string {
   const t = 0.5 - 0.5 * Math.cos((2 * Math.PI * frame) / BREATH)
   return hexOf(mix(mix(color, 0x3a3a3a, 0.55), color, t))

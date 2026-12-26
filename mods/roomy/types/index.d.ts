@@ -1,6 +1,6 @@
 export type ThemeName = 'aurora' | 'ocean' | 'sunset' | 'forest' | 'mono'
 
-/** `airy` rules between rows, `stripes` a band on every other row, `cards` a card a row. */
+/** `airy` rules between rows, `stripes` a band on every other row, `cards` a block a row with dashed lines between. */
 export type Variant = 'airy' | 'stripes' | 'cards'
 
 declare module 'claude-code' {

@@ -53,7 +53,7 @@
     {
       "name": "readout",
       "source": "./mods/readout",
-      "description": "A reply's **label:** lines drawn as a framed readout, one colour per row",
+      "description": "A reply's **label:** lines drawn as folded rows with dashed lines between, one colour per row",
       "category": "productivity"
     },
     {

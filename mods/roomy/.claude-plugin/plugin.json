@@ -1,8 +1,10 @@
 {
   "name": "roomy",
-  "version": "0.1.0",
-  "description": "Gives replies room to breathe. Tables draw in a round frame with a filled header, padded cells, coloured status words and small bars for percentages; one too wide for the terminal turns into a card a row. Mermaid pie and bar charts draw as spaced, coloured bars. Paragraphs and long list items get a blank row between them. /tables picks a theme (aurora, ocean, sunset, forest, mono) and a variant (airy, stripes, cards)",
+  "version": "0.1.1",
+  "description": "Gives replies room to breathe. Tables draw in a round frame with a filled header, padded cells, coloured status words and small bars for percentages; one too wide for the terminal turns into a block a row with dashed lines between. Mermaid pie and bar charts draw as spaced, coloured bars. Paragraphs and long list items get a blank row between them. /tables picks a theme (aurora, ocean, sunset, forest, mono) and a variant (airy, stripes, cards)",
   "types": "./types/index.d.ts",
-  "author": { "name": "Michael Ezehi" },
+  "author": {
+    "name": "Michael Ezehi"
+  },
   "license": "MIT"
 }

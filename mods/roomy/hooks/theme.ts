@@ -11,7 +11,7 @@ export type Theme = {
   code: string
   /** A chart's bars, in order. */
   series: readonly string[]
-  /** The pastel variant: two row fills that take turns, and one deep colour for the header and names. */
+  /** The pastel variant: two row fills that take turns, and one deep colour for the header. The words on a row are all near-black. */
   pastel: { deep: string; rows: readonly [string, string] }
 }
 
@@ -45,7 +45,8 @@ export const DEEP_TONES: Readonly<Record<Tone, string>> = { good: '#1b7a50', bad
 export type Inks = { text: string; name: string; code: string; label: string; tones: Readonly<Record<Tone, string>>; onTone: string; bar: string; track: string }
 
 export const darkInks = (t: Theme): Inks => ({ text: FG, name: t.name, code: t.code, label: MUTED, tones: TONES, onTone: INK, bar: t.series[0]!, track: TRACK })
-export const pastelInks = (t: Theme): Inks => ({ text: '#1a1a1a', name: t.pastel.deep, code: t.pastel.deep, label: '#4a4a4a', tones: DEEP_TONES, onTone: '#ffffff', bar: t.pastel.deep, track: '#ffffff' })
+/** No coloured words on a pastel: the fill is the colour, and near-black reads best on it. */
+export const pastelInks = (t: Theme): Inks => ({ text: '#121212', name: '#121212', code: '#121212', label: '#3a3a3a', tones: DEEP_TONES, onTone: '#ffffff', bar: t.pastel.deep, track: '#ffffff' })
 
 const WORDS: readonly [Tone, RegExp][] = [
   ['good', /^(✓|✔|✅|yes|ok|done|pass(ed|es|ing)?|live|ready|complete(d)?|merged|shipped|fixed|approved|success)$/i],

@@ -104,6 +104,7 @@ describe('drawing', () => {
     const ratio = (x: string, y: string) => (Math.max(lum(x), lum(y)) + 0.05) / (Math.min(lum(x), lum(y)) + 0.05)
     for (const t of Object.values(THEMES)) {
       const ink = pastelInks(t)
+      expect(new Set([ink.text, ink.name, ink.code]).size).toBe(1)
       for (const row of t.pastel.rows) for (const c of [ink.text, ink.name, ink.label]) expect(ratio(c, row)).toBeGreaterThan(4.5)
       expect(ratio('#ffffff', t.pastel.deep)).toBeGreaterThan(4.5)
       for (const c of Object.values(ink.tones)) expect(ratio('#ffffff', c)).toBeGreaterThan(4.5)

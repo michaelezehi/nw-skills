@@ -75,11 +75,29 @@ export const register: Register = on => {
     const id = e.requestId ?? ''
     const seen = firstSeen.get(id) ?? epoch
     if (id) firstSeen.set(id, seen)
-    if (!id || seen === epoch || !isLong(e.props.text) || (await read($, offAtom))) return next(e)
+    if (!id || !isLong(e.props.text)) return next(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
+    // The mods beneath each draw a part of the reply, so the copy of all of it is made here.
+    const whole = async (): Promise<JSX.Element> => (
+      <Box key="calm-whole" flexDirection="column">
+        {await next(e)}
+        {e.surface === 'terminal' && (
+          <Box flexDirection="row" justifyContent="flex-end">
+            <Button
+              key="calm-copy"
+              label="Copy reply"
+              plain
+              dimColor
+              onPress={() => $.ui.copy({ text: e.props.text, surface: e.surface }).then(r => $.ui.toast(r.isCopied ? 'Copied' : 'Could not copy here'))}
+            />
+          </Box>
+        )}
+      </Box>
+    )
+    if (seen === epoch || (await read($, offAtom))) return whole()
 
     const mine = memberOf(openAtom, e)
     const isOpen = await read($, mine)
-    const { Box, Text, Button } = $.ui.resolve(e)
     const lines = e.props.text.split('\n').filter(l => l.trim()).length
     return (
       <Box key="calm-reply" flexDirection="column">
@@ -98,7 +116,7 @@ export const register: Register = on => {
             </Box>
           )}
         </Box>
-        {isOpen && (await next(e))}
+        {isOpen && (await whole())}
       </Box>
     )
   })

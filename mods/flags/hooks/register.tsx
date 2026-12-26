@@ -156,8 +156,9 @@ export const register: Register = on => {
     const shown = i < 0 ? marks.length - 1 : i
     const color = i < 0 ? colorOf(shown) : REACHED
 
-    const arrow = (key: string, glyph: string, label: string, hotkey: string, onPress: () => Promise<unknown>): JSX.Element => (
-      <Button key={key} label={label} hotkey={hotkey} onPress={onPress} plain>
+    // No hotkey: a plain button writes it out in front (`[: `), which reads as noise.
+    const arrow = (key: string, glyph: string, label: string, onPress: () => Promise<unknown>): JSX.Element => (
+      <Button key={key} label={label} onPress={onPress} plain>
         <Text color={FG} backgroundColor={QUIET} bold>
           {` ${glyph} `}
         </Text>
@@ -167,7 +168,7 @@ export const register: Register = on => {
     const from = Math.max(0, Math.min(marks.length - room, shown - Math.floor(room / 2)))
 
     return (
-      <Box key="flags-strip" flexDirection="column">
+      <Box key="flags-strip" flexDirection="column" marginTop={1}>
         {isListOpen && (
           <Box key="flags-list" flexDirection="column" marginY={1}>
             {marks.slice(from, from + room).map((m, k) => {
@@ -192,8 +193,8 @@ export const register: Register = on => {
           </Box>
         )}
         <Box flexDirection="row" gap={1}>
-          {arrow('flag-up', '↑', 'Your message before', '[', () => go($, -1))}
-          {arrow('flag-down', '↓', 'Your next message', ']', () => go($, 1))}
+          {arrow('flag-up', '↑', 'Your message before', () => go($, -1))}
+          {arrow('flag-down', '↓', 'Your next message', () => go($, 1))}
           <Text color={INK} backgroundColor={color} bold>
             {` ⚑ ${shown + 1}/${marks.length} `}
           </Text>

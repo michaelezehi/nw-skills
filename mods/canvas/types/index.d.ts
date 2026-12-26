@@ -1,4 +1,4 @@
-export type SceneName = 'night' | 'reef' | 'garden'
+export type SceneName = 'night' | 'reef' | 'garden' | 'snow' | 'sakura' | 'autumn' | 'city' | 'space' | 'arcade'
 
 declare module 'claude-code' {
   interface PluginState {

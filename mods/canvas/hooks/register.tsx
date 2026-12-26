@@ -37,7 +37,7 @@ export const register: Register = on => {
     stop()
     const saved = await $.store.get('scene').catch(() => undefined)
     if (isScene(saved) || saved === 'off') await update($, sceneAtom, () => saved)
-    await $.command.register({ name: 'canvas', description: 'The picture behind the chat: night, reef, garden or off', argumentHint: '[night | reef | garden | off]' }).catch(() => undefined)
+    await $.command.register({ name: 'canvas', description: 'The picture behind the chat, or off for none', argumentHint: `[${NAMES.replaceAll(', ', ' | ')} | off]` }).catch(() => undefined)
     return started
   })
 

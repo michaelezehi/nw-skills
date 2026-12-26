@@ -14,7 +14,7 @@ function base64(bytes: Uint8Array): string {
   return out
 }
 
-export type Inks = Readonly<Record<string, number>>
+export type Inks = Readonly<Record<string, number | undefined>>
 export type Picture = { columns: number; rows: number; cells: string }
 
 /** `art` with each letter in its ink; a letter with none is empty. */

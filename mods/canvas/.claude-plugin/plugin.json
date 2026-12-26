@@ -1,8 +1,10 @@
 {
   "name": "canvas",
-  "version": "0.1.0",
-  "description": "Turns the terminal into a quiet picture. A scene of small pixel drawings sits in the empty space behind the chat, never over a word: a night sky, a reef or a garden. It drifts slowly while Claude works and holds still when it does not. The welcome screen becomes a pixel picture with your model and folder under it. /canvas picks the scene, or turns it off",
+  "version": "0.2.0",
+  "description": "Turns the terminal into a quiet picture. A scene of small pixel drawings sits in the empty space behind the chat, never over a word: night, reef, garden, snow, sakura, autumn, city, space or arcade. It drifts slowly while Claude works and holds still when it does not. The welcome screen becomes a pixel picture with your model and folder under it. /canvas picks the scene, or turns it off",
   "types": "./types/index.d.ts",
-  "author": { "name": "Michael Ezehi" },
+  "author": {
+    "name": "Michael Ezehi"
+  },
   "license": "MIT"
 }

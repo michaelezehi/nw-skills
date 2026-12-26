@@ -99,6 +99,11 @@
       "name": "flags",
       "source": "./mods/flags",
       "description": "A pixel checkpoint flag beside each message you type, folding for long ones, and arrows to jump between them"
+    },
+    {
+      "name": "swarm",
+      "source": "./mods/swarm",
+      "description": "Your agents as a hive: a bee per agent, cells that fill as work gets done, and a timeline to replay the run"
     }
   ]
 }

@@ -1,9 +1,9 @@
 import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On, RenderPropsOf } from 'claude-code'
 
-import { answerText, openOf, parseCallouts, secretTarget, upsertEnv } from '../hooks/parse'
+import { addNew, answerText, openOf, parseCallouts, secretTarget, upsertEnv } from '../hooks/parse'
 import { nextSecret } from '../hooks/register'
-import { wrapText } from '../hooks/draw'
+import { orderOptions, pickOf, wrapText } from '../hooks/band'
 import { DEFAULT_PALETTE, VIOLET, fillOf } from '../hooks/palette'
 
 const HOME = '/home/me'
@@ -56,6 +56,8 @@ function world(on: On, theme?: string) {
     return { text: e.text }
   })
   on('turn.complete', () => ({ text: '' }))
+  on('command.register', ($, e) => ({ value: { command: e.name } }))
+  mock.store(on)
   return { sent, drawn, files, toasts }
 }
 
@@ -137,7 +139,7 @@ describe('band', () => {
     await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
     await $.turn.complete(turn(REPLY))
     const row = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
-    const head = await row.find({ type: 'Text', text: ' ⚑ 1 NEEDS YOU ' })
+    const head = await row.find({ type: 'Text', text: ' ⚑ NEEDS YOU ' })
     expect(head?.props.backgroundColor).toBe('#fde047')
     expect(await row.find({ type: 'Text', text: 'Start pnpm dev and tell me after about 4 minutes.' })).toBeDefined()
     expect(await row.find({ key: 'engine-own' })).toBeDefined()
@@ -167,15 +169,74 @@ describe('band', () => {
     await $.turn.complete(turn(`> [!ASK] ${question}\n> - ${option}\n> - Keep both tabs`))
     const narrow = { ...BAND, bodyColumns: 40 }
     const row = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: narrow })
-    const lines = wrapText(question, 36)
+    const lines = wrapText(question, 34)
     expect(lines.length).toBeGreaterThan(1)
     expect(lines.join(' ')).toBe(question)
     for (const line of lines) expect(await row.find({ type: 'Text', text: line })).toBeDefined()
-    const optionLines = wrapText(option, 33)
-    expect(optionLines.join(' ')).toBe(option)
-    for (const line of optionLines) expect(await row.find({ type: 'Text', text: line })).toBeDefined()
+    const clean = option.replace(' (recommended)', '')
+    const optionLines = wrapText(clean, 25)
+    expect(optionLines.length).toBeGreaterThan(1)
+    // With room the option stands on rows of its own; without it, one chip holds all of it.
+    const roomy = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: { ...narrow, maxRows: 40 } })
+    const drawn = JSON.stringify(await roomy.drawn())
+    for (const line of optionLines) expect(drawn).toContain(line)
+    expect(JSON.stringify(await row.drawn())).toContain(clean)
     await row.press({ key: 'opt-btn-0-0' })
-    expect(sent).toEqual([option])
+    expect(sent).toEqual([clean])
+  })
+
+  test('the recommended option is drawn first, filled and marked; the rest are quiet', async ($, on) => {
+    const { sent } = world(on)
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    await $.turn.complete(turn('> [!ASK] Ship to?\n> - production\n> - staging (recommended)'))
+    const row = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, maxRows: 40 } })
+    const box = (n: number) => row.find({ key: `opt-btn-0-${n}-box` })
+    expect((await box(0))?.props.backgroundColor).toBe(VIOLET)
+    expect((await box(0))?.props.borderStyle).toBe('round')
+    expect((await box(1))?.props.backgroundColor).toBeUndefined()
+    expect(JSON.stringify(await box(0))).toContain('RECOMMENDED')
+    expect(JSON.stringify(await box(1))).not.toContain('RECOMMENDED')
+    await row.press({ key: 'opt-btn-0-0' })
+    expect(sent).toEqual(['staging'])
+  })
+
+  test('a reply that recommends nothing gets no winner', () => {
+    const [c] = openOf(parseCallouts('> [!ASK] Ship to?\n> - staging\n> - production'))
+    expect(c?.recommended).toBeUndefined()
+    expect(orderOptions(c!).map(o => o.isPick)).toEqual([false, false])
+    expect(pickOf({ options: [{ label: 'A' }, { label: 'B (Recommended)' }] })).toBe('B')
+    expect(pickOf({ options: [{ label: 'A' }] })).toBeNull()
+  })
+
+  test('the same ask in other words is kept once', () => {
+    const [a] = openOf(parseCallouts('> [!ACTION] Pause the extension for `one.example.com` and `two.example.com`, then tell me to carry on.'))
+    const [b] = openOf(parseCallouts('> [!ACTION] Pause the extension on `one.example.com` and `two.example.com`, then tell me to carry on.'))
+    const [c] = openOf(parseCallouts('> [!ACTION] Restart the app.'))
+    expect(addNew([a!], [b!, c!])).toEqual([a!, c!])
+  })
+
+  test('an ask marked between two tool calls is pinned at once, and kept when the turn ends', async ($, on) => {
+    world(on)
+    on('turn.step', async function* () {
+      return { turnId: 't1', index: 0, answer: '> [!ACTION] Approve the copy.', toolUses: [], stopReason: null, usage: null }
+    } as never)
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-6', messages: [], system: [] } as never) as unknown as AsyncIterable<unknown>);
+    const row = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+    expect(await row.find({ key: 'done-0' })).toBeDefined()
+    await $.turn.complete(turn('> [!REVIEW] Header copy.'))
+    const drawn = JSON.stringify(await row.drawn())
+    expect(drawn).toContain('Approve the copy.')
+    expect(drawn).toContain('Header copy.')
+  })
+
+  test('/buttons switches the look', async ($, on) => {
+    world(on)
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    await $.turn.complete(turn('> [!ACTION] Approve the copy.'))
+    await $.command.run({ command: 'buttons', args: 'pill' } as never)
+    const row = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, maxRows: 40 } })
+    expect(JSON.stringify(await row.find({ key: 'done-0' }))).toContain('\ue0b6')
   })
 
   test('no band button takes a digit, so a message starting with a number reaches the chat', async ($, on) => {
@@ -183,9 +244,13 @@ describe('band', () => {
     await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
     await $.turn.complete(turn('> [!ACTION] Approve the copy.\n\n> [!ASK] Ship to?\n> - staging\n> - production'))
     const row = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
-    const keys = ['done-0', 'later-0', 'opt-btn-1-0', 'opt-btn-1-1']
-    const hotkeys = await Promise.all(keys.map(async key => ((await row.find({ key })) as { props?: { hotkey?: string } } | undefined)?.props?.hotkey))
-    expect(hotkeys).toEqual(['d', 'x', undefined, undefined])
+    const hot = (keys: string[]) => Promise.all(keys.map(async key => ((await row.find({ key })) as { props?: { hotkey?: string } } | undefined)?.props?.hotkey))
+    const hotkeys = await hot(['done-0', 'later-0'])
+    expect(hotkeys).toEqual(['d', 'x'])
+    await row.press({ key: 'show-1' })
+    const ask = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+    for (const key of ['opt-btn-1-0', 'opt-btn-1-1', 'later-1']) hotkeys.push(((await ask.find({ key })) as { props?: { hotkey?: string } } | undefined)?.props?.hotkey)
+    expect(hotkeys.slice(2)).toEqual(['a', 'b', 'x'])
     for (const k of hotkeys) if (k) expect(k).toMatch(/^[a-z]$/)
   })
 
@@ -201,13 +266,12 @@ describe('band', () => {
     await $.prompt.submit({ text: '/own-goal' } as never)
     await $.turn.complete(turn('Working on it.'))
     const row = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
-    expect(await row.find({ type: 'Text', text: ' ⚑ 1 NEEDS YOU ' })).toBeDefined()
-    expect(await row.find({ type: 'Text', text: ' ? 1 QUESTION ' })).toBeDefined()
-    expect(await row.find({ key: 'input-0' })).toBeDefined()
+    expect(await row.find({ type: 'Text', text: ' ⚑ NEEDS YOU ' })).toBeDefined()
+    expect(await row.find({ key: 'show-0' })).toBeDefined()
     await $.turn.complete(turn('> [!ACTION] Restart the app.'))
     const after = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
-    expect(await after.find({ type: 'Text', text: ' ⚑ 1 NEEDS YOU ' })).toBeDefined()
-    expect(await after.find({ key: 'input-0' })).toBeUndefined()
+    expect(await after.find({ type: 'Text', text: ' ⚑ NEEDS YOU ' })).toBeDefined()
+    expect(await after.find({ key: 'show-0' })).toBeUndefined()
   })
 
   test('blockers come first, then questions, then reviews; each press reaches its own item', async ($, on) => {
@@ -216,30 +280,29 @@ describe('band', () => {
     await $.turn.complete(turn('> [!REVIEW] Header copy.\n\n> [!ASK] Ship to?\n> - staging\n> - production\n\n> [!REVIEW] Footer copy.\n\n> [!ACTION] Approve the copy.'))
     const row = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
     const head = await row.find({ key: 'callout-head' })
-    expect(JSON.stringify(head)).toContain(' ⚑ 1 NEEDS YOU ')
-    expect((await row.find({ type: 'Text', text: ' ? 1 QUESTION ' }))?.props.backgroundColor).toBe(VIOLET)
-    expect(await row.find({ type: 'Text', text: ' ◇ 2 TO LOOK AT ' })).toBeDefined()
+    expect(JSON.stringify(head)).toContain(' ⚑ NEEDS YOU ')
+    expect(JSON.stringify(head)).toContain('1 of 4')
     const drawn = JSON.stringify(await row.drawn())
     const at = (t: string): number => drawn.indexOf(t)
     expect(at('Approve the copy.')).toBeGreaterThan(-1)
     expect(at('Approve the copy.')).toBeLessThan(at('Ship to?'))
     expect(at('Ship to?')).toBeLessThan(at('Header copy.'))
     expect(at('Header copy.')).toBeLessThan(at('Footer copy.'))
-    // The action is drawn first, so it holds the hotkeys; reviews offer Seen and no Not now.
-    expect(((await row.find({ key: 'done-3' })) as { props?: { hotkey?: string } } | undefined)?.props?.hotkey).toBe('d')
-    expect(((await row.find({ key: 'seen-0' })) as { props?: { hotkey?: string } } | undefined)?.props?.hotkey).toBeUndefined()
-    expect(await row.find({ key: 'later-0' })).toBeUndefined()
-    await row.press({ key: 'seen-2' })
-    const afterSeen = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
-    const left = JSON.stringify(await afterSeen.drawn())
+    // The action's card is open; a press on another line opens that one instead.
+    expect(await row.find({ key: 'done-3' })).toBeDefined()
+    expect(await row.find({ key: 'seen-2' })).toBeUndefined()
+    const mount = () => $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+    await row.press({ key: 'show-2' })
+    await (await mount()).press({ key: 'seen-2' })
+    const left = JSON.stringify(await (await mount()).drawn())
     expect(left).not.toContain('Footer copy.')
     expect(left).toContain('Header copy.')
     expect(sent).toEqual([])
-    // Indices are into the list as it now stands: action 2, ask 1.
-    await afterSeen.press({ key: 'opt-btn-1-1' })
+    // Indices are into the list as it now stands: action 2, ask 1. The action is open again.
+    await (await mount()).press({ key: 'show-1' })
+    await (await mount()).press({ key: 'opt-btn-1-1' })
     expect(sent).toEqual(['production'])
-    const last = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
-    await last.press({ key: 'done-1' })
+    await (await mount()).press({ key: 'done-1' })
     expect(sent).toEqual(['production', 'Done: Approve the copy.'])
   })
 

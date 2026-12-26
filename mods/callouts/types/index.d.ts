@@ -10,9 +10,14 @@ export type Callout = {
   body: string[]
   /** An ASK's list items: the answers to offer. */
   options: string[]
+  /** Which option the reply marks `(recommended)`, by its index; absent when it marks none. */
+  recommended?: number
   /** A SECRET's variable and the .env file it goes in; absent when the title names neither. */
   secret?: { name: string; path: string }
 }
+
+/** How the buttons draw: three rows with round corners, one row with round caps, or a flat chip. */
+export type Look = 'round' | 'pill' | 'flat'
 
 /** The Devdeck theme's colours (theme.json `colors`), every token `#rrggbb`. */
 export type Palette = {
@@ -30,6 +35,9 @@ declare module 'claude-code' {
       /** ACTION, ASK, INPUT, SECRET and REVIEW blocks of the last reply, until answered or dismissed. */
       open: Callout[]
       palette: Palette
+      look: Look
+      /** The item whose card is open, by item key; '' opens the most urgent one. */
+      shown: string
       /** How many characters each SECRET's field holds, by item key; never the characters. */
       typed: Record<string, number>
     }

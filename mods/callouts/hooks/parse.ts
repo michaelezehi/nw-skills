@@ -31,7 +31,11 @@ export function parseCallouts(text: string): Segment[] {
       i++
       const line = (lines[i] ?? '').replace(/^\s*>\s?/, '').trimEnd()
       const item = ITEM.exec(line.trim())
-      if (callout.kind === 'ask' && item) callout.options.push((item[1] ?? '').trim())
+      if (callout.kind === 'ask' && item) {
+        const { text: option, isRecommended } = readOption(item[1] ?? '')
+        if (isRecommended && callout.recommended === undefined) callout.recommended = callout.options.length
+        callout.options.push(option)
+      }
       else if (line.trim() || callout.body.length) callout.body.push(line)
     }
     while (callout.body.length && !callout.body[callout.body.length - 1]?.trim()) callout.body.pop()
@@ -43,6 +47,35 @@ export function parseCallouts(text: string): Segment[] {
     out.push({ kind: 'callout', callout })
   }
   flush()
+  return out
+}
+
+const PICK = /\s*\(recommended\)|^\s*★\s*|^\s*\*{0,2}recommended:\*{0,2}\s*/i
+
+/** An option without its `(recommended)` mark, and whether it had one. */
+export function readOption(raw: string): { text: string; isRecommended: boolean } {
+  const text = raw.replace(PICK, '').trim()
+  return PICK.test(raw) && text ? { text, isRecommended: true } : { text: raw.trim(), isRecommended: false }
+}
+
+/** Markdown marks dropped: the card draws plain text, where backticks and stars are noise. */
+export const plain = (text: string): string => text.replace(/`([^`]*)`/g, '$1').replace(/\*\*([^*]*)\*\*/g, '$1')
+
+const wordsOf = (text: string): Set<string> => new Set(plain(text).toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
+
+/** Whether two callouts ask the same thing in other words. */
+export function isSame(a: Callout, b: Callout): boolean {
+  if (a.kind !== b.kind) return false
+  const x = wordsOf(a.title)
+  const y = wordsOf(b.title)
+  const both = [...x].filter(w => y.has(w)).length
+  return a.title === b.title || both / Math.max(1, x.size + y.size - both) >= 0.6
+}
+
+/** `list` with each of `more` that asks something new added at the end. */
+export function addNew(list: readonly Callout[], more: readonly Callout[]): Callout[] {
+  const out = [...list]
+  for (const c of more) if (!out.some(x => isSame(x, c))) out.push(c)
   return out
 }
 

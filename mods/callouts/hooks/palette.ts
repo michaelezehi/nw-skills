@@ -11,8 +11,23 @@ export const DEFAULT_PALETTE: Palette = {
   error: '#f87171',
 }
 
-/** Text on the accent fill: near black, so yellow cards read at a glance. */
-export const INK = '#1c1b19'
+/**
+ * Text on a filled chip or button. Pure black: on a 256-colour terminal an off-black like
+ * #1c1b19 rounds to olive (#5f5f00), which cannot be read on yellow or violet.
+ */
+export const INK = '#000000'
+
+/** The card's own fill and its quiet lines: exact greys, which every colour depth keeps grey. */
+export const CARD = '#1c1c1c'
+export const LINE = '#585858'
+
+/** A near-grey colour as the exact grey beside it, so 256 colours cannot tint it. */
+export function neutral(hex: string): string {
+  const [r = 0, g = 0, b = 0] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
+  if (Math.max(r, g, b) - Math.min(r, g, b) > 14) return hex
+  const v = Math.round((r + g + b) / 3).toString(16).padStart(2, '0')
+  return `#${v}${v}${v}`
+}
 
 /** The question tier's fill: ASK, INPUT and the REVIEW outline. */
 export const VIOLET = '#a78bfa'

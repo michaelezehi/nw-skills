@@ -7,14 +7,18 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Callout } from '../types'
+import type { Callout, Look } from '../types'
 
-import { band, calloutBlock } from './draw'
+import { askHeader, band } from './band'
+import { calloutBlock } from './draw'
 import { DEFAULT_PALETTE, parsePalette, themePath } from './palette'
-import { openOf, parseCallouts, upsertEnv } from './parse'
+import { addNew, openOf, parseCallouts, upsertEnv } from './parse'
 
 const openAtom = atom({ plugin: 'callouts', key: 'open' } as const, [])
 const paletteAtom = atom({ plugin: 'callouts', key: 'palette' } as const, DEFAULT_PALETTE)
+const lookAtom = atom({ plugin: 'callouts', key: 'look' } as const, 'round' as Look)
+const shownAtom = atom({ plugin: 'callouts', key: 'shown' } as const, '')
+const LOOKS: readonly Look[] = ['round', 'pill', 'flat']
 const typedAtom = atom({ plugin: 'callouts', key: 'typed' } as const, {})
 
 /**
@@ -22,6 +26,8 @@ const typedAtom = atom({ plugin: 'callouts', key: 'typed' } as const, {})
  * in $.state, the transcript or a message, and dropped once saved or dismissed.
  */
 const secrets = new Map<string, string>()
+/** What this turn has marked so far, before its closing reply. */
+let midTurn: Callout[] = []
 const keyOf = (c: Callout): string => `${c.kind}:${c.title}`
 
 /** The field's text after an edit, from the masked value the field now holds. */
@@ -70,8 +76,40 @@ export const register: Register = on => {
     secrets.clear()
     await update($, openAtom, () => [])
     await update($, typedAtom, () => ({}))
+    await update($, shownAtom, () => '')
     await loadPalette($).catch(() => undefined)
+    const saved = await $.store.get('look').catch(() => undefined)
+    if (LOOKS.includes(saved as Look)) await update($, lookAtom, () => saved as Look)
+    await $.command
+      .register({ name: 'buttons', description: 'How buttons above the prompt draw: round, pill (needs a Nerd Font) or flat', argumentHint: '[round | pill | flat]' })
+      .catch(() => undefined)
     return started
+  })
+
+  on('command.run', { command: 'buttons' }, async ($, e) => {
+    const want = String(e.args ?? '').trim().toLowerCase() as Look
+    if (!LOOKS.includes(want)) return { text: `Buttons are ${await read($, lookAtom)}. Choose with /buttons round, /buttons pill or /buttons flat.` }
+    await update($, lookAtom, () => want)
+    await $.store.set('look', want)
+    return { text: `Buttons are ${want} now.` }
+  })
+
+  // What a reply marks between two tool calls counts too: focus mode never shows that text, so
+  // the card is the only place the person sees it.
+  on('turn.start', ($, e, next) => {
+    if (e.agentId === undefined) midTurn = []
+    return next(e)
+  })
+  on('turn.step', async function* ($, e, next) {
+    const result = yield* next(e)
+    if (e.agentId === undefined && result.answer.includes('[!')) {
+      const found = openOf(parseCallouts(result.answer))
+      if (found.length > 0) {
+        midTurn = addNew(midTurn, found)
+        await update($, openAtom, list => addNew(list, found))
+      }
+    }
+    return result
   })
 
   // A reply that marks something replaces the list; a reply that marks nothing leaves it, so
@@ -80,10 +118,16 @@ export const register: Register = on => {
     const done = await next(e)
     // A subagent's turn is not the reply the person reads.
     if (e.agentId === undefined && !e.isAborted) {
-      const open = openOf(parseCallouts(e.answer))
+      // The closing reply's own wording first, then what the turn marked before it, less what the
+      // person already answered while it ran.
+      const waiting = new Set((await read($, openAtom)).map(keyOf))
+      const own = openOf(parseCallouts(e.answer))
+      const open = addNew(own, midTurn.filter(c => waiting.has(keyOf(c))))
+      midTurn = []
       if (open.length > 0) {
         secrets.clear()
         await update($, typedAtom, () => ({}))
+        await update($, shownAtom, () => '')
         await update($, openAtom, () => open)
       }
       await loadPalette($).catch(() => undefined)
@@ -115,12 +159,20 @@ export const register: Register = on => {
     const ui = $.ui.resolve(e)
     const palette = await read($, paletteAtom)
     const typed = await read($, typedAtom)
+    const shown = await read($, shownAtom)
     const at = (index: number): Callout | undefined => open[index]
     const mine = band({
       ui,
       open,
       palette,
+      look: await read($, lookAtom),
+      shown: open.findIndex(c => keyOf(c) === shown),
+      show: index => {
+        const c = at(index)
+        if (c) void update($, shownAtom, () => keyOf(c)).catch(() => undefined)
+      },
       columns: e.props.bodyColumns,
+      maxRows: e.props.maxRows,
       masked: Object.fromEntries(open.map((c, i) => [i, typed[keyOf(c)] ?? 0])),
       answer: (index, text) => {
         const c = at(index)
@@ -149,6 +201,17 @@ export const register: Register = on => {
     return (
       <ui.Box key="callouts-above" flexDirection="column">
         {mine}
+        {await next(e)}
+      </ui.Box>
+    )
+  })
+
+  // Claude Code's own dialog stays whole; a line above it says what is recommended.
+  on('ui.render', { component: 'AskUserQuestion' }, async ($, e, next) => {
+    const ui = $.ui.resolve(e)
+    return (
+      <ui.Box key="callouts-question" flexDirection="column">
+        {askHeader(ui, e.props.questions)}
         {await next(e)}
       </ui.Box>
     )

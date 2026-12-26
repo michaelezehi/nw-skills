@@ -22,6 +22,8 @@ export interface ErrorViewProps {
   copied: boolean;
   /** The last copy was every error: the Copy all button says so instead. */
   copiedAll?: boolean;
+  /** The last copy was the full log: the Copy logs button says so instead. */
+  copiedLogs?: boolean;
   /** Wraps every `file:line:col` reference in a terminal hyperlink; identity when omitted. */
   link?: (text: string) => string;
 }
@@ -54,13 +56,33 @@ interface ButtonFace {
   inner: number;
 }
 
-/** Copy error, then Copy all when the plan has room for it, each in its own box or brackets. */
-function CopyButtons({ rows, copied, copiedAll, total, all }: { rows: number; copied: boolean; copiedAll: boolean; total: number; all: ErrorViewPlan['copyAll'] }) {
+/** Copy error, then Copy all and Copy logs when the plan has room for them, each in its own box or brackets. */
+function CopyButtons({
+  rows,
+  copied,
+  copiedAll,
+  copiedLogs,
+  total,
+  all,
+  logs,
+}: {
+  rows: number;
+  copied: boolean;
+  copiedAll: boolean;
+  copiedLogs: boolean;
+  total: number;
+  all: ErrorViewPlan['copyAll'];
+  logs: ErrorViewPlan['copyLogs'];
+}) {
   const tone = useTone();
-  const faces: ButtonFace[] = [{ label: copied && !copiedAll ? COPIED_LABEL : COPY_LABEL, edge: copied && !copiedAll ? tone.accent : tone.activity, inner: BUTTON_W - 2 }];
+  const oneCopied = copied && !copiedAll && !copiedLogs;
+  const faces: ButtonFace[] = [{ label: oneCopied ? COPIED_LABEL : COPY_LABEL, edge: oneCopied ? tone.accent : tone.activity, inner: BUTTON_W - 2 }];
   if (all) faces.push({ label: copied && copiedAll ? COPIED_LABEL : all.label, edge: copied && copiedAll ? tone.accent : tone.activity, inner: all.x1 - all.x0 - 2 });
+  if (logs) faces.push({ label: copied && copiedLogs ? COPIED_LABEL : logs.label, edge: copied && copiedLogs ? tone.accent : tone.activity, inner: logs.x1 - logs.x0 - 2 });
   const gap = ' '.repeat(BUTTON_GAP);
-  const hint = total > 1 ? `  y copies this   ·   Y copies all ${total}` : '  or press y';
+  const parts = total > 1 ? [`y copies this`, `Y copies all ${total}`] : ['or press y'];
+  if (logs) parts.push('L copies full log');
+  const hint = `  ${parts.join('   ·   ')}`;
   if (rows === 1) {
     return (
       <Row>
@@ -104,7 +126,7 @@ function CopyButtons({ rows, copied, copiedAll, total, all }: { rows: number; co
   );
 }
 
-export function ErrorView({ plan, service, width, rows, total, copied, copiedAll = false, link }: ErrorViewProps) {
+export function ErrorView({ plan, service, width, rows, total, copied, copiedAll = false, copiedLogs = false, link }: ErrorViewProps) {
   const tone = useTone();
   const right = plan.more > 0 ? `↓ ${plan.more} more line${plan.more === 1 ? '' : 's'}` : plan.maxOffset > 0 ? 'end' : undefined;
   return (
@@ -115,7 +137,7 @@ export function ErrorView({ plan, service, width, rows, total, copied, copiedAll
           <Text bold>{line}</Text>
         </Row>
       ))}
-      <CopyButtons rows={plan.buttonRows} copied={copied} copiedAll={copiedAll} total={total} all={plan.copyAll} />
+      <CopyButtons rows={plan.buttonRows} copied={copied} copiedAll={copiedAll} copiedLogs={copiedLogs} total={total} all={plan.copyAll} logs={plan.copyLogs} />
       <Row color={tone.line}>{box.h.repeat(Math.max(0, width - 4))}</Row>
       {plan.body.map((line, i) => (
         <Spans key={i} spans={line.spans} link={link} />

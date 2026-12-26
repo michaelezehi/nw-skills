@@ -12,11 +12,36 @@ export const TOKENS = ['accent', 'activity', 'text', 'muted', 'line', 'error'] a
 export type Token = (typeof TOKENS)[number];
 export type Colors = Record<Token, string>;
 
+export const DECK_STYLES = ['aurora', 'swiss', 'cyber', 'zen', 'braun', 'tokyo', 'paper', 'solaris'] as const;
+export type DeckStyle = (typeof DECK_STYLES)[number];
+
+export const STYLE_LABELS: Record<DeckStyle, string> = {
+  aurora: 'Aurora Glass',
+  swiss: 'Swiss Grid',
+  cyber: 'Cyber Rail',
+  zen: 'Zen Waterfall',
+  braun: 'Braun Telemetry',
+  tokyo: 'Tokyo Ink',
+  paper: 'Paper Atelier',
+  solaris: 'Solaris Heatmap',
+};
+
+export function isDeckStyle(value: unknown): value is DeckStyle {
+  return typeof value === 'string' && (DECK_STYLES as readonly string[]).includes(value);
+}
+
+export function nextDeckStyle(current: DeckStyle = 'aurora'): DeckStyle {
+  const idx = DECK_STYLES.indexOf(current);
+  return DECK_STYLES[(idx + 1) % DECK_STYLES.length]!;
+}
+
 export interface Theme {
   version: 1;
   /** A preset name, or "custom" once any token differs from it. */
   preset: string;
   colors: Colors;
+  /** Optional visual theme variant cycled with `T` (`aurora` when omitted). */
+  style?: DeckStyle;
 }
 
 export interface Preset {
@@ -76,7 +101,7 @@ export function themePath(env: NodeJS.ProcessEnv = process.env): string {
 /** Every value checked as `#rrggbb`; a bad or missing one falls back to Brand for that token. */
 export function normalizeTheme(raw: unknown): Theme {
   const brand = DEFAULT_PRESET.colors;
-  const input = raw && typeof raw === 'object' ? (raw as { preset?: unknown; colors?: unknown }) : {};
+  const input = raw && typeof raw === 'object' ? (raw as { preset?: unknown; colors?: unknown; style?: unknown }) : {};
   const rawColors = input.colors && typeof input.colors === 'object' ? (input.colors as Record<string, unknown>) : {};
   const colors = {} as Colors;
   for (const token of TOKENS) {
@@ -87,7 +112,8 @@ export function normalizeTheme(raw: unknown): Theme {
   const known = PRESETS.find((p) => p.name === preset);
   // A preset name that does not match its own colours is stale: say what the colours really are.
   const resolved = known && TOKENS.every((t) => known.colors[t] === colors[t]) ? preset : presetNameFor(colors);
-  return { version: 1, preset: resolved, colors };
+  const style = isDeckStyle(input.style) ? input.style : undefined;
+  return style ? { version: 1, preset: resolved, colors, style } : { version: 1, preset: resolved, colors };
 }
 
 /** The saved theme, or Brand when the file is missing or unreadable. Never throws. */

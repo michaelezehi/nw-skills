@@ -7,9 +7,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Box, Text } from 'ink';
 import type { DeckControls, ServiceState } from '../types.ts';
 import { EmptyRow, Blank } from './Panel.tsx';
+import { LogLine } from './LogLine.tsx';
 import { box } from './glyphs.ts';
 import { useTone } from './theme.ts';
-import { cellWidth, truncateEnd } from './format.ts';
+import { cellWidth } from './format.ts';
 
 export interface LogPaneProps {
   services: ServiceState[];
@@ -64,6 +65,8 @@ export function LogPane({ services, selectedIndex, controls, columns, rows, scro
   if (window) window.current = shown;
   const position = lines.length === 0 ? '' : scroll > 0 ? `${start + 1} to ${end} of ${lines.length}` : `${lines.length} lines · live`;
   const right = [paused ? 'paused' : '', position].filter(Boolean).join(' · ');
+  const running = service.pid !== undefined;
+  const crashed = service.status === 'crashed' || (service.pid === undefined && service.exitCode !== undefined && service.exitCode !== null && service.exitCode !== 0);
 
   return (
     <Box flexDirection="column" width={columns} height={rows} overflow="hidden">
@@ -74,18 +77,14 @@ export function LogPane({ services, selectedIndex, controls, columns, rows, scro
           <EmptyRow width={columns} glyph="○" glyphColor={tone.accent} text="nothing logged yet" />
         </>
       ) : (
-        shown.map((line, i) => (
-          <Text key={start + i} wrap="truncate">
-            {' '}
-            <Text color={isErrorish(line) ? tone.error : tone.text}>{linked(truncateEnd(line.replace(/\t/g, '  '), columns - 1), service.id, link)}</Text>
-          </Text>
-        ))
+        shown.map((line, i) => {
+          const isLast = start + i === lines.length - 1;
+          return <LogLine key={start + i} line={line} columns={columns} serviceId={service.id} link={link} active={isLast && running} failed={isLast && crashed} />;
+        })
       )}
     </Box>
   );
 }
-
-const linked = (text: string, id: string, link?: (serviceId: string, line: string) => string): string => (link ? link(id, text) : text);
 
 const OUTPUT = 'OUTPUT';
 

@@ -35,7 +35,7 @@ function Segments({ segments }: { segments: readonly Segment[] }) {
   return (
     <>
       {segments.map((s, i) => (
-        <Text key={i} color={s.color} bold={s.bold} dimColor={s.dim}>
+        <Text key={i} color={s.color} backgroundColor={s.bg} bold={s.bold} dimColor={s.dim}>
           {s.href ? osc8(s.href, s.text) : s.text}
         </Text>
       ))}

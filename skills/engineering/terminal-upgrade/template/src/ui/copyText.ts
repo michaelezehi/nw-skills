@@ -1,5 +1,5 @@
-/** What `y` and `Y` put on the clipboard: plain text, untruncated, no escapes. */
-import type { DevError } from '../types.ts';
+/** What `y`, `Y` and `L` put on the clipboard: plain text, untruncated, no escapes. */
+import type { DevError, ServiceState } from '../types.ts';
 import { formatClockSeconds } from './format.ts';
 
 export interface CopyPayload {
@@ -41,6 +41,25 @@ export function allErrorsPayload(errors: readonly DevError[], context: CopyConte
 export function logPayload(service: string, lines: readonly string[]): CopyPayload | undefined {
   if (lines.length === 0) return undefined;
   return { text: lines.join('\n'), what: `${service} log`, lines: lines.length };
+}
+
+/**
+ * The entire log buffer for a service, headed with the deck, repo root, service name,
+ * outcome and line count, ready to paste straight into an AI coding assistant.
+ */
+export function fullLogPayload(
+  service: Pick<ServiceState, 'id' | 'label' | 'status' | 'exitCode'>,
+  lines: readonly string[],
+  context: CopyContext,
+): CopyPayload | undefined {
+  if (lines.length === 0) return undefined;
+  const failed = service.status === 'crashed' || (service.exitCode !== undefined && service.exitCode !== null && service.exitCode !== 0);
+  const outcome = failed ? `failed (exit ${service.exitCode ?? '?'})` : service.status;
+  const header = ['Devdeck', context.title, context.root, service.label, outcome, `${lines.length} line${lines.length === 1 ? '' : 's'}`]
+    .filter(Boolean)
+    .join(' · ');
+  const text = [header, '', ...lines].join('\n');
+  return { text, what: `${service.label} full log`, lines: lines.length };
 }
 
 export const copiedNotice = (payload: CopyPayload): string => `Copied · ${payload.what} · ${payload.lines} line${payload.lines === 1 ? '' : 's'}`;

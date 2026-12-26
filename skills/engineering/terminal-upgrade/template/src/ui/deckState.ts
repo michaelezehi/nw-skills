@@ -264,7 +264,7 @@ export function reduceUi(state: UiState, action: UiAction, ctx: UiContext): UiSt
 }
 
 /** Map a key press to an action. Returns undefined for keys the deck ignores. */
-export type KeyAction = UiAction | 'quit' | 'restart' | 'open' | 'copy' | 'copyAll' | 'stop' | 'stopOrphans' | 'stopIdle';
+export type KeyAction = UiAction | 'quit' | 'restart' | 'open' | 'copy' | 'copyAll' | 'copyLogs' | 'stop' | 'stopOrphans' | 'stopIdle' | 'cycleStyle';
 
 export function actionForKey(input: string, key: { upArrow?: boolean; downArrow?: boolean; leftArrow?: boolean; rightArrow?: boolean; return?: boolean; escape?: boolean; backspace?: boolean; delete?: boolean; tab?: boolean; shift?: boolean; pageUp?: boolean; pageDown?: boolean }): KeyAction | undefined {
   if (key.tab) return key.shift ? 'focusPrev' : 'focusNext';
@@ -288,6 +288,8 @@ export function actionForKey(input: string, key: { upArrow?: boolean; downArrow?
       return 'errors';
     case 'l':
       return 'logs';
+    case 'L':
+      return 'copyLogs';
     case 'v':
     case '/':
       return 'mode';
@@ -308,6 +310,8 @@ export function actionForKey(input: string, key: { upArrow?: boolean; downArrow?
       return 'keys';
     case 'C':
       return 'palette';
+    case 'T':
+      return 'cycleStyle';
     case ':':
       return 'scripts';
     case 'y':

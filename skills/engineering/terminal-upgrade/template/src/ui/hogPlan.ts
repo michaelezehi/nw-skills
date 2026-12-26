@@ -216,7 +216,9 @@ export type HogHit =
   /** The error view's copy button. */
   | { kind: 'copy' }
   /** The footer's Copy all chip and the error view's Copy all button: every open error. */
-  | { kind: 'copyAll' };
+  | { kind: 'copyAll' }
+  /** The footer's or error view's Copy logs button: the entire log buffer for the service. */
+  | { kind: 'copyLogs' };
 
 export interface HitRegion {
   y: number;

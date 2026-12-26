@@ -5,7 +5,7 @@
  */
 import { Text } from 'ink';
 import type { ServiceState } from '../types.ts';
-import { capsule, capsuleBar } from './glyphs.ts';
+import { GradientCapsuleBar } from './ProgressBar.tsx';
 import { cellWidth, formatMb, formatSpan, truncateEnd } from './format.ts';
 import { useTone } from './theme.ts';
 
@@ -18,21 +18,17 @@ export function ProgressLine({ service, columns, now }: { service: ServiceState;
   if (!progress) return null;
   const inner = progressBarWidth(columns);
   const percent = progress.fraction !== undefined ? Math.round(progress.fraction * 100) : undefined;
-  const { filled, empty } = capsuleBar(percent ?? 0, inner);
   const right = [service.startedAt ? formatSpan(now - service.startedAt) : '', service.memMb > 0 ? formatMb(service.memMb) : ''].filter(Boolean).join('  ');
-  const head = percent !== undefined ? `${capsule.left}${filled}${empty}${capsule.right} ${String(percent).padStart(3)}%  ` : '';
-  const room = columns - 2 - cellWidth(head) - (right ? cellWidth(right) + 2 : 0);
+  const headWidth = percent !== undefined ? inner + 2 + 7 : 0;
+  const room = columns - 2 - headWidth - (right ? cellWidth(right) + 2 : 0);
   const label = room > 3 ? truncateEnd(progress.label, room) : '';
-  const gap = Math.max(1, columns - 2 - cellWidth(head) - cellWidth(label) - cellWidth(right));
+  const gap = Math.max(1, columns - 2 - headWidth - cellWidth(label) - cellWidth(right));
   return (
     <Text wrap="truncate">
       {' '}
       {percent !== undefined ? (
         <>
-          <Text color={tone.line}>{capsule.left}</Text>
-          <Text color={tone.accent}>{filled}</Text>
-          <Text color={tone.line}>{empty}</Text>
-          <Text color={tone.line}>{capsule.right}</Text>
+          <GradientCapsuleBar percent={percent} width={inner} done={percent >= 100} />
           <Text color={tone.text} bold>{` ${String(percent).padStart(3)}%  `}</Text>
         </>
       ) : null}

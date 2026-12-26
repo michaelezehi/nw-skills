@@ -8,6 +8,7 @@ import { Text } from 'ink';
 import type { ConvexCall, UdfType } from '../types.ts';
 import { Panel, Row, EmptyRow, Blank, panelInner } from './Panel.tsx';
 import { useTone, labelOn, statHue, SLOW_CALL_MS, type Tone } from './theme.ts';
+import { semanticPalette } from './stylePalette.ts';
 import { formatClockSeconds, formatMs, padEnd, padStart, truncateStart } from './format.ts';
 import { glyph } from './sprites.ts';
 
@@ -44,19 +45,20 @@ export interface Badge {
 }
 
 export function badgeFor(type: UdfType, tone: Tone): Badge {
+  const pal = semanticPalette(tone);
   const letter = BADGE_LETTER[type];
   switch (type) {
     case 'Mutation':
-      return { letter, background: tone.accent, label: labelOn(tone.accent), color: tone.accent };
+      return { letter, background: pal.amber, label: labelOn(pal.amber), color: pal.amber };
     case 'Action':
-      return { letter, background: tone.activity, label: labelOn(tone.activity), color: tone.activity };
+      return { letter, background: pal.violet, label: labelOn(pal.violet), color: pal.violet };
     case 'Query': {
-      const hue = statHue(tone, 'query', '');
-      return hue ? { letter, background: hue, label: labelOn(hue), color: hue } : { letter, background: tone.line, label: tone.text, color: tone.text };
+      const hue = statHue(tone, 'query', pal.active);
+      return { letter, background: pal.pills.image.bg ?? tone.line, label: hue, color: hue };
     }
     case 'HttpAction': {
-      const hue = statHue(tone, 'http', '');
-      return hue ? { letter, background: hue, label: labelOn(hue), color: hue } : { letter, background: tone.line, label: tone.muted, color: tone.muted };
+      const hue = statHue(tone, 'http', pal.teal);
+      return { letter, background: pal.pills.network.bg ?? tone.line, label: hue, color: hue };
     }
   }
 }

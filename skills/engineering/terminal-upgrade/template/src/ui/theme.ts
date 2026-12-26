@@ -4,7 +4,7 @@
  * helpers take a `Tone` argument. `DEFAULT_TONE` is Brand, for code that runs outside React.
  */
 import { createContext, use } from 'react';
-import { DEFAULT_PRESET, PRESETS, presetNameFor, type Colors } from '../themeFile.ts';
+import { DEFAULT_PRESET, PRESETS, presetNameFor, type Colors, type DeckStyle } from '../themeFile.ts';
 
 /**
  * accent: running, healthy, focused, selected (the old yellow).
@@ -17,16 +17,18 @@ export type Tone = Colors & {
   hues?: readonly string[];
   /** Service id to its colour, assigned in service order. */
   serviceHues?: Readonly<Record<string, string>>;
+  /** Active visual style variant (`aurora` by default), cycled on the fly with `T`. */
+  style?: DeckStyle;
 };
 
 export type Stat = 'memory' | 'cpu' | 'convex' | 'calls' | 'watchers' | 'query' | 'http';
 const STAT_HUE: Record<Stat, number> = { memory: 1, cpu: 2, convex: 3, calls: 4, watchers: 5, query: 1, http: 5 };
 
-/** The palette with Spectrum's hues attached when these colours are Spectrum's. */
-export function withHues(colors: Colors, serviceOrder: readonly string[]): Tone {
+/** The palette with Spectrum's hues and active visual style attached. */
+export function withHues(colors: Colors, serviceOrder: readonly string[], style?: DeckStyle): Tone {
   const hues = PRESETS.find((p) => p.name === presetNameFor(colors))?.hues;
-  if (!hues || hues.length === 0) return colors;
-  return { ...colors, hues, serviceHues: Object.fromEntries(serviceOrder.map((id, i) => [id, hues[i % hues.length]!])) };
+  const base: Tone = !hues || hues.length === 0 ? { ...colors } : { ...colors, hues, serviceHues: Object.fromEntries(serviceOrder.map((id, i) => [id, hues[i % hues.length]!])) };
+  return style ? { ...base, style } : base;
 }
 
 /** A stat's own colour under Spectrum, else `fallback`. */

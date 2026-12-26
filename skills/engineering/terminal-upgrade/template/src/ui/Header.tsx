@@ -8,6 +8,7 @@ import { Box, Text } from 'ink';
 import type { DeckMeta, ServiceState } from '../types.ts';
 import { Panel, Row } from './Panel.tsx';
 import { useTone, statHue, type Tone } from './theme.ts';
+import { semanticPalette } from './stylePalette.ts';
 import { blockDigits, blockDigitsWidth, ring, CLOCK_ROWS } from './glyphs.ts';
 import { cellWidth, formatCount, formatMb, formatUptime, truncateEnd } from './format.ts';
 import { statusLook } from './sprites.ts';
@@ -161,36 +162,37 @@ export function Header(props: HeaderProps) {
     );
   }
 
+  const pal = semanticPalette(tone);
   const memTrouble = memPercent >= MACHINE_ALARM_PERCENT;
   const look = props.convex ? statusLook(props.convex.status, props.frame, props.convexSpinning ?? true, tone) : undefined;
   const convexPort = props.convex?.port ? `:${props.convex.port}` : '';
   const tiles: TileSpec[] = [
     {
       label: 'MEMORY',
-      tint: memTrouble ? tone.error : statHue(tone, 'memory', tone.muted),
+      tint: memTrouble ? tone.error : statHue(tone, 'memory', pal.teal),
       border: memTrouble ? tone.error : undefined,
       left: [
-        { text: `${ring(memPercent)} `, color: memTrouble ? tone.error : memPercent > 75 ? tone.activity : statHue(tone, 'memory', tone.accent) },
+        { text: `${ring(memPercent)} `, color: memTrouble ? tone.error : memPercent > 75 ? pal.amber : statHue(tone, 'memory', pal.teal) },
         { text: formatMb(props.totalMemMb), color: memTrouble ? tone.error : tone.text },
       ],
       right: { text: `${Math.round(memPercent)}% of ${Math.round(TOTAL_MB / 1024)} GB`, color: tone.muted },
     },
     {
       label: 'CPU',
-      tint: statHue(tone, 'cpu', tone.muted),
+      tint: statHue(tone, 'cpu', pal.done),
       left: [
-        { text: `${ring(cpuPercent)} `, color: cpuPercent > 75 ? tone.activity : statHue(tone, 'cpu', tone.accent) },
+        { text: `${ring(cpuPercent)} `, color: cpuPercent > 75 ? pal.amber : statHue(tone, 'cpu', pal.done) },
         { text: `${Math.round(cpuPercent)}%`, color: tone.text },
       ],
       right: { text: `${CORES} cores`, color: tone.muted },
     },
     {
       label: 'CONVEX',
-      tint: statHue(tone, 'convex', tone.muted),
+      tint: statHue(tone, 'convex', pal.active),
       left: look
         ? [
-            { text: `${look.glyph} ${look.word}`, color: look.color },
-            ...(convexPort ? [{ text: ' ', color: tone.muted }, { text: convexPort, color: tone.muted, href: props.convex!.url ?? `http://localhost:${props.convex!.port}` }] : []),
+            { text: `${look.glyph} ${look.word}`, color: props.convex?.status === 'ready' ? pal.done : look.color },
+            ...(convexPort ? [{ text: ' ', color: tone.muted }, { text: convexPort, color: pal.active, href: props.convex!.url ?? `http://localhost:${props.convex!.port}` }] : []),
           ]
         : [{ text: 'not running', color: tone.muted }],
       right: { text: meta.convexDeployment ?? 'local', color: tone.muted },
@@ -198,7 +200,7 @@ export function Header(props: HeaderProps) {
     },
     {
       label: 'CALLS',
-      tint: statHue(tone, 'calls', tone.muted),
+      tint: statHue(tone, 'calls', pal.violet),
       left: [{ text: formatCount(props.callCount), color: statHue(tone, 'calls', tone.text) }],
       right: props.callErrorCount > 0 ? { text: `${formatCount(props.callErrorCount)} failed`, color: tone.error } : undefined,
     },
@@ -229,9 +231,10 @@ export function Header(props: HeaderProps) {
   );
 }
 
-/** The hero number. Digits in paper, colons in amber. */
+/** The hero number. Solid crisp digits in text, colons in active theme accent. */
 export function Clock({ text }: { text: string }) {
   const tone = useTone();
+  const pal = semanticPalette(tone);
   const rows = blockDigits(text);
   const width = blockDigitsWidth(text);
   return (
@@ -239,7 +242,7 @@ export function Clock({ text }: { text: string }) {
       {rows.map((cells, r) => (
         <Text key={r} wrap="truncate">
           {cells.map((cell, i) => (
-            <Text key={i} color={cell.colon ? tone.activity : tone.text}>
+            <Text key={i} color={cell.colon ? pal.active : tone.text}>
               {cell.text}
               {i < cells.length - 1 ? ' ' : ''}
             </Text>

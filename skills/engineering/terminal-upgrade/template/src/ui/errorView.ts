@@ -24,10 +24,11 @@ export interface PaintedLine {
 }
 
 export const COPY_LABEL = '  Copy error  ';
+export const COPY_LOGS_LABEL = '  Copy logs  ';
 export const COPIED_LABEL = '  Copied  ';
 /** The button keeps one width, so it never jumps when the label flips. */
 export const BUTTON_W = cellWidth(COPY_LABEL) + 2;
-/** Cells between the Copy error and the Copy all buttons. */
+/** Cells between the Copy error, Copy all and Copy logs buttons. */
 export const BUTTON_GAP = 2;
 export const copyAllLabel = (total: number): string => `  Copy all ${total}  `;
 /** Headline rows kept above the body; longer titles read whole in the body. */
@@ -50,6 +51,8 @@ export interface ErrorViewPlan {
   buttonTop: number;
   /** The Copy all button beside Copy error when 2+ errors are open and it fits: its label and screen columns. */
   copyAll?: { label: string; x0: number; x1: number };
+  /** The Copy logs button when the service has raw logs and it fits: its label and screen columns. */
+  copyLogs?: { label: string; x0: number; x1: number };
 }
 
 /** Break `text` into lines of at most `width` cells, at a space when one is near; `indent` leads each continuation. */
@@ -144,8 +147,17 @@ function copyAllButton(total: number, inner: number): ErrorViewPlan['copyAll'] {
   return x1 - INSET <= inner ? { label, x0, x1 } : undefined;
 }
 
+/** The Copy logs button's cells, right of the last button, when the service has raw logs and it fits in `inner`. */
+function copyLogsButton(hasLogs: boolean, afterX: number, inner: number): ErrorViewPlan['copyLogs'] {
+  if (!hasLogs) return undefined;
+  const label = COPY_LOGS_LABEL;
+  const x0 = afterX + BUTTON_GAP;
+  const x1 = x0 + cellWidth(label) + 2;
+  return x1 - INSET <= inner ? { label, x0, x1 } : undefined;
+}
+
 /** Lay the view out for a panel `width` wide and `rows` tall, rules included, with `total` errors open. */
-export function planErrorView(error: DevError, meta: string, width: number, rows: number, offset: number, total = 1): ErrorViewPlan {
+export function planErrorView(error: DevError, meta: string, width: number, rows: number, offset: number, total = 1, hasLogs = false): ErrorViewPlan {
   const inner = Math.max(1, width - 4);
   const content = Math.max(0, rows - 2);
   const title = wrapLine(error.title, inner, '').slice(0, MAX_TITLE_ROWS);
@@ -158,7 +170,9 @@ export function planErrorView(error: DevError, meta: string, width: number, rows
   const maxOffset = Math.max(0, lines.length - visible);
   const from = Math.min(offset, maxOffset);
   const body = lines.slice(from, from + visible);
-  return { meta, title, buttonRows, body, maxOffset, more: lines.length - from - body.length, buttonTop: 1 + title.length, copyAll: copyAllButton(total, inner) };
+  const copyAll = copyAllButton(total, inner);
+  const copyLogs = copyLogsButton(hasLogs, copyAll ? copyAll.x1 : INSET + BUTTON_W, inner);
+  return { meta, title, buttonRows, body, maxOffset, more: lines.length - from - body.length, buttonTop: 1 + title.length, copyAll, copyLogs };
 }
 
 /** The copy buttons' cells for a view whose top rule is screen row `top`. */
@@ -168,6 +182,7 @@ export function errorViewRegions(plan: ErrorViewPlan, top: number): HitRegion[] 
     const y = top + 1 + plan.buttonTop + r;
     out.push({ y, x0: INSET, x1: INSET + BUTTON_W, hit: { kind: 'copy' } });
     if (plan.copyAll) out.push({ y, x0: plan.copyAll.x0, x1: plan.copyAll.x1, hit: { kind: 'copyAll' } });
+    if (plan.copyLogs) out.push({ y, x0: plan.copyLogs.x0, x1: plan.copyLogs.x1, hit: { kind: 'copyLogs' } });
   }
   return out;
 }

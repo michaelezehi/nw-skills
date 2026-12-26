@@ -23,7 +23,7 @@ import { settledNow, useFrame, useHeldNow, useWakeAt } from './useFrame.ts';
 import { useSpinning } from './spin.ts';
 import { useLocalNotice, useNotice } from './useNotice.ts';
 import { filterCalls } from './ConvexCalls.tsx';
-import { trayStart } from './ErrorTray.tsx';
+import { isFailedService, trayStart } from './ErrorTray.tsx';
 import { ErrorView } from './ErrorView.tsx';
 import { errorViewRegions, planErrorView } from './errorView.ts';
 import { Notice } from './Notice.tsx';
@@ -35,7 +35,7 @@ import { PlainView } from './PlainView.tsx';
 import { VerboseView } from './VerboseView.tsx';
 import { usePalette } from './usePalette.ts';
 import { linkRefs } from './links.ts';
-import { allErrorsPayload, copiedNotice, errorPayload, logPayload, COPY_FAILED, type CopyPayload } from './copyText.ts';
+import { allErrorsPayload, copiedNotice, errorPayload, fullLogPayload, logPayload, COPY_FAILED, type CopyPayload } from './copyText.ts';
 import { actionForKey, indexOfId, initialUi, openError, reduceUi, selectHog, type Focus, type UiAction, type UiContext, type UiState } from './deckState.ts';
 import { HogPanel, HogStrip } from './HogPanel.tsx';
 import { HogView } from './HogView.tsx';
@@ -136,7 +136,7 @@ function Deck({ store, controls, theme, serviceDirs, startUi }: { store: DeckSto
   const palette = usePalette(theme);
   const paletteOpen = ui.view === 'palette';
   const paletteColors = palette.toneFor(paletteOpen);
-  const tone = useMemo(() => withHues(paletteColors, state.order), [paletteColors, state.order]);
+  const tone = useMemo(() => withHues(paletteColors, state.order, palette.style), [paletteColors, state.order, palette.style]);
 
   // Pausing freezes the feeds at the moment of the key press.
   const frozen = useRef<{ calls: typeof state.calls; events: typeof state.events } | null>(null);
@@ -235,19 +235,32 @@ function Deck({ store, controls, theme, serviceDirs, startUi }: { store: DeckSto
   const hotNow = settledNow(now, hotAts(apps, events));
   const spanNow = useHeldNow(now, apps.map((s) => (s.startedAt ? formatSpan(now - s.startedAt) : '')).join(' '));
 
-  /** What `y` copies: the open error, the log window, or the selected tray error. */
-  const copyPayload = (all: boolean): CopyPayload | undefined => {
-    if (all) return allErrorsPayload(errors, state.meta);
+  const failedService = useMemo(
+    () => (selectedService && isFailedService(selectedService) ? selectedService : all.find(isFailedService)),
+    [selectedService, all],
+  );
+  /** The service whose full log `L` or `[ Copy logs ]` copies. */
+  const logCopyTarget = (() => {
+    if (ui.view === 'error' && selectedError) {
+      return all.find((s) => s.id === selectedError.service || s.label === selectedError.service) ?? failedService ?? selectedService;
+    }
+    return failedService ?? selectedService;
+  })();
+
+  /** What `y`, `Y`, and `L` copy: one error / visible log window, every open error, or the entire log buffer. */
+  const copyPayload = (mode: 'one' | 'all' | 'logs'): CopyPayload | undefined => {
+    if (mode === 'all') return allErrorsPayload(errors, state.meta);
+    if (mode === 'logs') return logCopyTarget ? fullLogPayload(logCopyTarget, controls.rawLines(logCopyTarget.id), state.meta) : undefined;
     if (ui.view === 'error' && selectedError) return errorPayload(selectedError);
     if (ui.view === 'deck' && ui.activity === 'logs' && viewRows > 1 && selectedService) return logPayload(selectedService.id, logWindow.current);
     if (ui.view === 'deck' && selectedError) return errorPayload(selectedError);
     return undefined;
   };
   // Which copy the last notice is for, so only that button reads Copied.
-  const copiedAll = useRef(false);
-  const copy = (all: boolean) => {
-    copiedAll.current = all;
-    const payload = copyPayload(all);
+  const copiedTarget = useRef<'one' | 'all' | 'logs'>('one');
+  const copy = (mode: 'one' | 'all' | 'logs') => {
+    copiedTarget.current = mode;
+    const payload = copyPayload(mode);
     if (!payload) return showNotice({ kind: 'failed', service: '', text: COPY_FAILED });
     void copyText(payload.text).then((result) => {
       if (result === 'failed') showNotice({ kind: 'failed', service: '', text: COPY_FAILED });
@@ -269,8 +282,9 @@ function Deck({ store, controls, theme, serviceDirs, startUi }: { store: DeckSto
   };
   const onHit = (hit: HogHit | undefined) => {
     if (hit?.kind === 'prompt') return prompter.click(hit.index);
-    if (hit?.kind === 'copy') return copy(false);
-    if (hit?.kind === 'copyAll') return copy(true);
+    if (hit?.kind === 'copy') return copy('one');
+    if (hit?.kind === 'copyAll') return copy('all');
+    if (hit?.kind === 'copyLogs') return copy('logs');
     if (hit?.kind === 'error') {
       const id = hit.id ?? errorIds[0];
       return id !== undefined && dispatch({ error: id });
@@ -322,7 +336,13 @@ function Deck({ store, controls, theme, serviceDirs, startUi }: { store: DeckSto
     if (action === 'restart' && hogTarget) return restartHog(hogTarget);
     if (action === 'restart') return selectedService && controls.restart(selectedService.id);
     if (action === 'open') return selectedService && controls.open(selectedService.id);
-    if (action === 'copy' || action === 'copyAll') return copy(action === 'copyAll');
+    if (action === 'copy') return copy('one');
+    if (action === 'copyAll') return copy('all');
+    if (action === 'copyLogs') return copy('logs');
+    if (action === 'cycleStyle') {
+      const label = palette.cycleStyle();
+      return showNotice({ kind: 'saved', service: '', text: `Theme · ${label}` });
+    }
     if (action === 'palette' && !paletteOpen) palette.open();
     dispatch({ action, ctx: { ...ctx, scrollMax: scrollMax.current, logScrollMax: logScrollMax.current } });
   });
@@ -396,6 +416,7 @@ function Deck({ store, controls, theme, serviceDirs, startUi }: { store: DeckSto
   }
 
   // The open error takes the whole screen above the footer, so nothing squeezes it.
+  const errorHasLogs = Boolean(logCopyTarget && controls.rawLines(logCopyTarget.id).length > 0);
   const errorPlan =
     ui.view === 'error' && selectedError
       ? planErrorView(
@@ -405,19 +426,22 @@ function Deck({ store, controls, theme, serviceDirs, startUi }: { store: DeckSto
           Math.max(1, rows - 1),
           ui.scroll,
           errors.length,
+          errorHasLogs,
         )
       : undefined;
-  const hints = prompter.hints ?? footerHints(ui.mode, ui.activity, columns, ui.view, runDeck ? 0 : allHogs.length, ui.hogsHidden, state.meta.mode !== undefined, errors.length);
-  const footer = footerRegions(errors, summaryWidth(columns, hints), rows - 1);
+  const hints = prompter.hints ?? footerHints(ui.mode, ui.activity, columns, ui.view, runDeck ? 0 : allHogs.length, ui.hogsHidden, state.meta.mode !== undefined, errors.length, Boolean(failedService));
+  const footer = footerRegions(errors, summaryWidth(columns, hints), rows - 1, failedService);
   if (errorPlan) {
     scrollMax.current = errorPlan.maxOffset;
-    // The footer's Copy all chip still copies; its summary does not reopen an error over this one.
-    regions.current = [...errorViewRegions(errorPlan, 0), ...footer.filter((r) => r.hit.kind === 'copyAll')];
+    // The footer's Copy chips still copy; its summary does not reopen an error over this one.
+    regions.current = [...errorViewRegions(errorPlan, 0), ...footer.filter((r) => r.hit.kind === 'copyAll' || r.hit.kind === 'copyLogs')];
   } else if (errors.length > 0) {
     const tray = plain ? plainLayout.tray : layout.tray;
     const trayTop = rows - 1 - tray;
     const start = trayStart(errorIds.length, tray, errorIndex);
     for (let i = 0; i < tray && start + i < errorIds.length; i++) regions.current.push({ y: trayTop + i, x0: 0, x1: columns, hit: { kind: 'error', id: errorIds[start + i] } });
+    regions.current.push(...footer);
+  } else if (footer.length > 0) {
     regions.current.push(...footer);
   }
 
@@ -430,13 +454,23 @@ function Deck({ store, controls, theme, serviceDirs, startUi }: { store: DeckSto
           // Help takes the whole screen above the footer, so no layout ever squeezes it out.
           <KeySheet width={columns} rows={Math.max(1, rows - 1)} />
         ) : errorPlan && selectedError ? (
-          <ErrorView plan={errorPlan} service={selectedError.service} width={columns} rows={Math.max(1, rows - 1)} total={errors.length} copied={notice?.kind === 'copied'} copiedAll={copiedAll.current} link={(text) => linkFor(selectedError.service, text)} />
+          <ErrorView
+            plan={errorPlan}
+            service={selectedError.service}
+            width={columns}
+            rows={Math.max(1, rows - 1)}
+            total={errors.length}
+            copied={notice?.kind === 'copied'}
+            copiedAll={copiedTarget.current === 'all'}
+            copiedLogs={copiedTarget.current === 'logs'}
+            link={(text) => linkFor(selectedError.service, text)}
+          />
         ) : plain ? (
           <PlainView {...shared} layout={plainLayout} selectedIndex={serviceIndex} focused={focus === 'services'} errorsFocused={focus === 'errors'} />
         ) : (
           <VerboseView {...shared} layout={layout} focus={focus} serviceIndex={serviceIndex} callIndex={callIndex} eventIndex={eventIndex} filter={ui.filter} paused={ui.paused} collapsed={ui.collapsed} />
         )}
-        <Footer errors={errors} columns={columns} mode={ui.mode} activity={ui.activity} view={ui.view} hogs={runDeck ? 0 : allHogs.length} hogsHidden={ui.hogsHidden} inputHints={prompter.hints} typeHint={state.meta.mode !== undefined} />
+        <Footer errors={errors} columns={columns} mode={ui.mode} activity={ui.activity} view={ui.view} hogs={runDeck ? 0 : allHogs.length} hogsHidden={ui.hogsHidden} inputHints={prompter.hints} typeHint={state.meta.mode !== undefined} failed={failedService} />
         {notice ? <Notice notice={notice} columns={columns} /> : null}
       </Box>
     </ThemeProvider>

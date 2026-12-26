@@ -8,7 +8,8 @@
 import { memo } from 'react';
 import { Box, Text } from 'ink';
 import type { Hog, HogScope } from '../types.ts';
-import { box, capsule, capsuleBar } from './glyphs.ts';
+import { box } from './glyphs.ts';
+import { GradientCapsuleBar, semanticPalette } from './ProgressBar.tsx';
 import { labelOn, useTone, type Tone } from './theme.ts';
 import { cellWidth, formatAge, formatMb, padEnd, padStart } from './format.ts';
 import {
@@ -27,12 +28,13 @@ import {
   type HogRowPlan,
 } from './hogPlan.ts';
 
-/** One colour per scope: the run in the accent, platform in the activity colour, system and agent sessions in their own hues. */
+/** One colour per scope, adapted to the active theme style and Spectrum hues. */
 export function scopeColor(tone: Tone, scope: HogScope): string {
-  if (scope === 'run') return tone.accent;
-  if (scope === 'platform') return tone.activity;
-  if (scope === 'agent') return tone.hues?.[3] ?? tone.text;
-  return tone.hues?.[1] ?? tone.text;
+  const pal = semanticPalette(tone);
+  if (scope === 'run') return pal.done;
+  if (scope === 'platform') return pal.amber;
+  if (scope === 'agent') return tone.hues?.[3] ?? pal.violet;
+  return tone.hues?.[1] ?? pal.active;
 }
 
 export interface HogPanelProps {
@@ -95,10 +97,11 @@ export const HogPanel = memo(function HogPanel({ plan, width, rows, focused, sel
 
 function HogLine({ row, plan, maxMemMb, selected }: { row: HogRowPlan; plan: HogPanelPlan; maxMemMb: number; selected: boolean }) {
   const tone = useTone();
+  const pal = semanticPalette(tone);
   const { hog, label } = row;
   const { cols } = plan;
   const hue = scopeColor(tone, hog.scope);
-  const bar = capsuleBar(maxMemMb > 0 ? (hog.memMb / maxMemMb) * 100 : 0, BAR_W);
+  const pct = maxMemMb > 0 ? (hog.memMb / maxMemMb) * 100 : 0;
   return (
     <Text wrap="truncate">
       <Text color={hue}>{selected ? '› ' : '● '}</Text>
@@ -124,31 +127,39 @@ function HogLine({ row, plan, maxMemMb, selected }: { row: HogRowPlan; plan: Hog
       ) : null}
       {cols.bar ? (
         <>
-          <Text color={tone.line}>{capsule.left}</Text>
-          <Text color={hue}>{bar.filled}</Text>
-          <Text color={tone.line}>
-            {bar.empty}
-            {capsule.right}{' '}
-          </Text>
+          <GradientCapsuleBar percent={pct} width={BAR_W} failed={hog.orphan || hog.cpu >= 150} />
+          <Text> </Text>
         </>
       ) : null}
       <Text color={tone.text} bold>
         {padStart(formatMb(hog.memMb), 7)}
       </Text>
-      {cols.cpu ? <Text color={hog.cpu >= 80 ? tone.activity : tone.muted}>{padStart(formatCpu(hog.cpu), 6)}</Text> : null}
+      {cols.cpu ? <Text color={hog.cpu >= 150 ? tone.error : hog.cpu >= 80 ? pal.amber : tone.muted} bold={hog.cpu >= 150}>{padStart(formatCpu(hog.cpu), 6)}</Text> : null}
       {cols.age ? <Text color={tone.muted}>{padStart(formatAge(hog.ageSec), 8)}</Text> : null}
       <Text>{'  '}</Text>
       <Text color={row.confirming ? tone.error : tone.muted}>{padEnd(row.hint, cols.hintW)}</Text>
       <Text> </Text>
       {cols.clear ? (
         <>
-          {row.clearX !== undefined ? <Text color={tone.accent}>{CLEAR_LABEL}</Text> : <Text>{' '.repeat(cellWidth(CLEAR_LABEL))}</Text>}
+          {row.clearX !== undefined ? (
+            <Text color={pal.pills.cached.fg} backgroundColor={pal.pills.cached.bg} bold>
+              {CLEAR_LABEL}
+            </Text>
+          ) : (
+            <Text>{' '.repeat(cellWidth(CLEAR_LABEL))}</Text>
+          )}
           <Text> </Text>
         </>
       ) : null}
       {cols.restart ? (
         <>
-          {row.restartX !== undefined ? <Text color={tone.accent}>{RESTART_LABEL}</Text> : <Text>{' '.repeat(cellWidth(RESTART_LABEL))}</Text>}
+          {row.restartX !== undefined ? (
+            <Text color={pal.pills.active.fg} backgroundColor={pal.pills.active.bg} bold>
+              {RESTART_LABEL}
+            </Text>
+          ) : (
+            <Text>{' '.repeat(cellWidth(RESTART_LABEL))}</Text>
+          )}
           <Text> </Text>
         </>
       ) : null}
@@ -157,7 +168,9 @@ function HogLine({ row, plan, maxMemMb, selected }: { row: HogRowPlan; plan: Hog
           {row.stopLabel}
         </Text>
       ) : (
-        <Text color={tone.error}>{row.stopLabel}</Text>
+        <Text color={pal.pills.error.fg} backgroundColor={pal.pills.error.bg} bold>
+          {row.stopLabel}
+        </Text>
       )}
     </Text>
   );

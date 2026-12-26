@@ -10,6 +10,7 @@ import { Panel, Row, panelInner } from './Panel.tsx';
 import { PillStrip, reloadGlyph, shortLabel } from './ServiceCard.tsx';
 import { hotColor, statusLook } from './sprites.ts';
 import { useTone, serviceHue, type Tone } from './theme.ts';
+import { semanticPalette } from './stylePalette.ts';
 import { cellWidth, formatClock, formatMb, formatMs } from './format.ts';
 import type { PlainLayout } from './plainLayout.ts';
 import { CardRows } from './CardRows.tsx';
@@ -77,8 +78,10 @@ interface CardProps {
 
 const PlainCard = memo(function PlainCard({ service, width: cardWidth, rows, selected, focused, frame, spinning, now }: CardProps) {
   const tone = useTone();
+  const pal = semanticPalette(tone);
   const inner = panelInner(cardWidth);
   const look = statusLook(service.status, frame, spinning, tone);
+  const statusColor = service.status === 'ready' ? pal.done : service.status === 'compiling' || service.status === 'starting' ? pal.amber : look.color;
   const status = `${look.glyph} ${look.word}`;
   const port = service.port ? `:${service.port}` : '';
   const showPort = port !== '' && cellWidth(status) + 1 + cellWidth(port) <= inner;
@@ -88,11 +91,16 @@ const PlainCard = memo(function PlainCard({ service, width: cardWidth, rows, sel
   return (
     <Panel title={fitLabel(service, cardWidth - 6)} width={cardWidth} rows={rows} focused={focused && selected} titleColor={trouble ? tone.error : selected ? tone.accent : serviceHue(tone, service.id, tone.text)} borderColor={trouble ? tone.error : undefined}>
       <Row>
-        <Text color={look.color}>{status}</Text>
-        {showPort ? <Text color={tone.muted}>{' '.repeat(inner - cellWidth(status) - cellWidth(port))}{portLink(service, port)}</Text> : null}
+        <Text color={statusColor} bold={service.status === 'ready'}>{status}</Text>
+        {showPort ? (
+          <>
+            <Text>{' '.repeat(inner - cellWidth(status) - cellWidth(port))}</Text>
+            <Text color={pal.active}>{portLink(service, port)}</Text>
+          </>
+        ) : null}
       </Row>
       <Row>
-        <Text color={trouble ? tone.error : tone.text}>{mem}</Text>
+        <Text color={trouble ? tone.error : pal.teal} bold={trouble}>{mem}</Text>
         <Text>{' '.repeat(Math.max(1, inner - cellWidth(mem) - width(tail)))}</Text>
         {tail.map((s, i) => (
           <Text key={i} color={s.color}>

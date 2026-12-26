@@ -9,6 +9,7 @@ import { Box, Text } from 'ink';
 import type { DeckMeta, ServiceState } from '../types.ts';
 import { Panel } from './Panel.tsx';
 import { useTone, statHue, type Tone } from './theme.ts';
+import { semanticPalette } from './stylePalette.ts';
 import { blockDigitsWidth, ring, CLOCK_ROWS } from './glyphs.ts';
 import { cellWidth, formatCount, formatMb, formatUptime } from './format.ts';
 import { CLOCK_GAP, TOTAL_MB, UptimeClock, cpuPercentOf, deckMode, deckTitle, nodeLabel, watcherSummary } from './Header.tsx';
@@ -46,30 +47,31 @@ export function fitTitle(meta: Pick<DeckMeta, 'title' | 'mode'>, room: number): 
 }
 
 function tileSpecs(props: PlainHeaderProps, tone: Tone): TileSpec[] {
+  const pal = semanticPalette(tone);
   const memPercent = (props.totalMemMb / TOTAL_MB) * 100;
   const cpuPercent = cpuPercentOf(props.totalCpu);
   const memTrouble = memPercent >= MACHINE_ALARM_PERCENT;
   const specs: TileSpec[] = [
     {
       label: 'MEMORY',
-      tint: memTrouble ? tone.error : statHue(tone, 'memory', tone.muted),
+      tint: memTrouble ? tone.error : statHue(tone, 'memory', pal.teal),
       border: memTrouble ? tone.error : undefined,
       left: [
-        { text: `${ring(memPercent)} `, color: memTrouble ? tone.error : memPercent > 75 ? tone.activity : statHue(tone, 'memory', tone.accent) },
+        { text: `${ring(memPercent)} `, color: memTrouble ? tone.error : memPercent > 75 ? pal.amber : statHue(tone, 'memory', pal.teal) },
         { text: formatMb(props.totalMemMb), color: memTrouble ? tone.error : tone.text },
       ],
     },
     {
       label: 'CPU',
-      tint: statHue(tone, 'cpu', tone.muted),
+      tint: statHue(tone, 'cpu', pal.done),
       left: [
-        { text: `${ring(cpuPercent)} `, color: cpuPercent > 75 ? tone.activity : statHue(tone, 'cpu', tone.accent) },
+        { text: `${ring(cpuPercent)} `, color: cpuPercent > 75 ? pal.amber : statHue(tone, 'cpu', pal.done) },
         { text: `${Math.round(cpuPercent)}%`, color: tone.text },
       ],
     },
     {
       label: 'CALLS',
-      tint: statHue(tone, 'calls', tone.muted),
+      tint: statHue(tone, 'calls', pal.violet),
       // Failures ride on the value line, so a tile too narrow for a note still shows them.
       left: [
         { text: formatCount(props.callCount), color: tone.text },

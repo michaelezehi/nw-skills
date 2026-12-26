@@ -9,7 +9,7 @@ import { Text } from 'ink';
 import type { DeckMeta, ServiceState } from '../types.ts';
 import { Panel, Row, panelInner } from './Panel.tsx';
 import { useTone, type Tone } from './theme.ts';
-import { capsule, capsuleBar } from './glyphs.ts';
+import { GradientCapsuleBar, semanticPalette } from './ProgressBar.tsx';
 import { cellWidth, formatClock, formatMb, padEnd, truncateEnd } from './format.ts';
 import { glyph, statusLook } from './sprites.ts';
 import { useSecond } from './useFrame.ts';
@@ -96,28 +96,26 @@ export function RunCard({ service, width, rows, frame, spinning }: RunCardProps)
   const roomy = rows - 2 >= 4;
   const left = !finished && progress?.left !== undefined ? `  ${progress.left === 0 ? 'last step' : `${progress.left} ${progress.left === 1 ? 'step' : 'steps'} left`}` : '';
 
+  const pal = semanticPalette(tone);
   const barInner = Math.max(6, Math.min(40, Math.floor((inner - LABEL) / 3)));
-  const bar = capsuleBar(percent ?? 0, barInner);
   const peak = service.memHistory.reduce((max, mb) => Math.max(max, mb), service.memMb);
   const facts: Fact[] = [
     ...(service.startedAt ? [{ label: 'STARTED', value: formatClock(service.startedAt), color: tone.text }] : []),
     finished
-      ? { label: 'EXIT', value: String(service.exitCode ?? '?'), color: service.exitCode === 0 ? tone.text : tone.error }
-      : { label: 'ELAPSED', value: service.startedAt ? formatElapsed(now - service.startedAt) : '…', color: tone.text },
-    { label: 'MEMORY', value: service.memMb > 0 ? formatMb(service.memMb) : '…', color: tone.text },
-    ...(peak > service.memMb ? [{ label: 'PEAK', value: formatMb(peak), color: tone.muted }] : []),
-    { label: 'CPU', value: `${Math.round(service.cpu)}%`, color: tone.text },
+      ? { label: 'EXIT', value: String(service.exitCode ?? '?'), color: service.exitCode === 0 ? pal.done : tone.error }
+      : { label: 'ELAPSED', value: service.startedAt ? formatElapsed(now - service.startedAt) : '…', color: pal.active },
+    { label: 'MEMORY', value: service.memMb > 0 ? formatMb(service.memMb) : '…', color: pal.teal },
+    ...(peak > service.memMb ? [{ label: 'PEAK', value: formatMb(peak), color: pal.violet }] : []),
+    { label: 'CPU', value: `${Math.round(service.cpu)}%`, color: pal.amber },
   ];
   const shown = fitFacts(facts, inner);
 
   const label = (text: string) => <Text color={tone.muted}>{padEnd(text, LABEL)}</Text>;
+  const pctColor = finished ? (service.exitCode === 0 ? pal.done : tone.error) : percent === 100 ? pal.done : tone.accent;
   const barRow = (
     <>
-      <Text color={tone.line}>{capsule.left}</Text>
-      <Text color={finished && service.exitCode !== 0 ? tone.error : tone.accent}>{bar.filled}</Text>
-      <Text color={tone.line}>{bar.empty}</Text>
-      <Text color={tone.line}>{capsule.right}</Text>
-      <Text color={tone.text} bold>{percent !== undefined ? ` ${String(percent).padStart(3)}%` : '    –'}</Text>
+      <GradientCapsuleBar percent={percent ?? 0} width={barInner} failed={finished && service.exitCode !== 0} done={finished && service.exitCode === 0} />
+      <Text color={pctColor} bold>{percent !== undefined ? ` ${String(percent).padStart(3)}%` : '    –'}</Text>
       {left ? <Text color={tone.muted}>{left}</Text> : null}
     </>
   );

@@ -22,6 +22,8 @@ const NEXT_STAGES: [RegExp, string][] = [
 const PERCENT = /(?:^|[\s[(:])(\d{1,3}(?:\.\d+)?)\s?%(?!\w)/;
 const BRACKETED = /[[(](?:[^\])]*?\s)?(\d{1,5})\s?\/\s?(\d{1,5})\s*[\])]/;
 const STEP = /\bstep\s+(\d{1,5})\s*\/\s*(\d{1,5})\b/i;
+/** Docker Compose headers: `[+] pull 23/29`, `[+] Running 3/4`, `[+] Building 12.3s (14/28)`. */
+const COMPOSE = /^\[\+\]\s+([A-Za-z]+)\s+(?:(?:\d+(?:\.\d+)?s)\s+\((\d{1,5})\/(\d{1,5})\)|(\d{1,5})\/(\d{1,5}))/;
 
 const clampFraction = (n: number): number => Math.max(0, Math.min(1, n));
 
@@ -51,6 +53,14 @@ export function parseProgress(line: string): Progress | undefined {
     const shown = m ? `${name} ${m[1]}/${m[2]}` : name;
     return { fraction: clampFraction((i + within) / NEXT_STAGES.length), label: shown };
   }
+  const compose = COMPOSE.exec(text);
+  if (compose) {
+    const action = compose[1]!.toLowerCase();
+    const done = Number(compose[2] ?? compose[4]);
+    const total = Number(compose[3] ?? compose[5]);
+    const fraction = counted(done, total);
+    if (fraction !== undefined) return { fraction, label: `${action} ${done}/${total}`, left: total - done };
+  }
   const step = STEP.exec(text);
   if (step) {
     const fraction = counted(Number(step[1]), Number(step[2]));
@@ -75,8 +85,8 @@ export function progressMoved(prev: Progress | undefined, next: Progress): boole
   return Math.round((prev.fraction ?? 0) * 100) !== Math.round((next.fraction ?? 0) * 100);
 }
 
-/** `=> CACHED [deps 6/16] COPY …`, `#14 [builder 30/31] RUN …`, `[runner 2/9] WORKDIR /app`. */
-const BUILDKIT = /^(?:#\d+\s+)?(?:=>\s+)?(CACHED\s+)?\[([\w.-]+)\s+(\d{1,4})\/(\d{1,4})\]\s*(.*)$/;
+/** `=> CACHED [deps 6/16] COPY …`, `=> CACHED [app deps 4/22] COPY …`, `#14 [builder 30/31] RUN …`, `[runner 2/9] WORKDIR /app`. */
+const BUILDKIT = /^(?:#\d+\s+)?(?:=>\s+)?(CACHED\s+)?\[([\w.-]+(?:\s+[\w.-]+)*?)\s+(\d{1,4})\/(\d{1,4})\]\s*(.*)$/;
 /** A BuildKit step that printed its time is finished: `… 0.0s`, `#14 DONE 918.2s`. */
 const FINISHED = /\s\d+(?:\.\d+)?s$/;
 /** A step's own output, nested under it: `=> => # Creating …`, `#14 12.3 Creating …`. */
@@ -124,6 +134,12 @@ export function createProgressTracker(): ProgressTracker {
         if (!step || step.stage !== stage || step.n !== n) inner = undefined;
         step = { stage: stage!, n, total, text: label(rest!.replace(FINISHED, '')) };
         return snapshot();
+      }
+      if (COMPOSE.test(text)) {
+        stages.clear();
+        step = undefined;
+        inner = undefined;
+        return parseProgress(text);
       }
       if (stages.size === 0) return parseProgress(text);
       if (/^#\d+\s+DONE\b/.test(text) && step) {

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { IPty } from 'node-pty';
 import { devCommand } from './config.ts';
 import { createLineSplitter, truncate, type LineSplitter } from './lines.ts';
+import { createCleanBuffer, type CleanBuffer } from './logClean.ts';
 import { createParser, stripAnsi } from './parsers/index.ts';
 import { createProgressTracker, progressMoved, type ProgressTracker } from './progress.ts';
 import { detectPrompt, samePrompt } from './prompt.ts';
@@ -58,8 +59,8 @@ interface Proc {
   /** Reads progress across the whole output of the latest spawn. */
   progress: ProgressTracker;
   splitters: LineSplitter[];
-  /** Up to RAW_LINES + RAW_SLACK lines; readers see the newest RAW_LINES. */
-  raw: string[];
+  /** Up to RAW_LINES + RAW_SLACK lines, with live progress redraws coalesced in place. */
+  raw: CleanBuffer;
   /** The newest RAW_LINES as last read, dropped on every new line. */
   rawView?: readonly string[];
   listeners: Set<() => void>;
@@ -122,7 +123,7 @@ export function createSupervisor(store: DeckStore, configs: ServiceConfig[], roo
   const procs = new Map<string, Proc>();
   let shutdown: Promise<void> | undefined;
 
-  const makeProc = (config: ServiceConfig): Proc => ({ config, secrets: new Set(), startedAt: 0, parser: parserFor(config.kind), progress: createProgressTracker(), splitters: [], raw: [], listeners: new Set(), lastRaw: 0, stopping: false, restarting: false });
+  const makeProc = (config: ServiceConfig): Proc => ({ config, secrets: new Set(), startedAt: 0, parser: parserFor(config.kind), progress: createProgressTracker(), splitters: [], raw: createCleanBuffer({ maxLines: RAW_LINES, slack: RAW_SLACK }), listeners: new Set(), lastRaw: 0, stopping: false, restarting: false });
   for (const config of configs) procs.set(config.id, makeProc(config));
 
   /** A parser bug costs one line of parsing, never the whole dev stack. */
@@ -162,15 +163,14 @@ export function createSupervisor(store: DeckStore, configs: ServiceConfig[], roo
     }, wait);
   };
 
-  const ingest = (p: Proc, rawLine: string): void => {
+  const ingest = (p: Proc, rawLine: string, cr = false): void => {
     let line = stripAnsi(rawLine);
     for (const secret of p.secrets) line = line.split(secret).join(SECRET_MASK);
     if (p.term) {
       const progress = p.progress.feed(line);
       if (progress && progressMoved(store.getState().services[p.config.id]?.progress, progress)) store.getState().setProcess(p.config.id, { progress });
     }
-    p.raw.push(truncate(line, RAW_LINE_MAX));
-    if (p.raw.length > RAW_LINES + RAW_SLACK) p.raw.splice(0, p.raw.length - RAW_LINES);
+    p.raw.push(truncate(line, RAW_LINE_MAX), cr);
     p.rawView = undefined;
     notifyRaw(p);
     apply(p, () => p.parser.push(line));
@@ -193,7 +193,7 @@ export function createSupervisor(store: DeckStore, configs: ServiceConfig[], roo
   const checkPrompt = (p: Proc, splitter: LineSplitter): void => {
     let partial = stripAnsi(splitter.peek());
     for (const secret of p.secrets) partial = partial.split(secret).join(SECRET_MASK);
-    const prompt = detectPrompt(p.raw.slice(-20), partial);
+    const prompt = detectPrompt(p.raw.lines.slice(-20), partial);
     if (!samePrompt(store.getState().services[p.config.id]?.prompt, prompt)) store.getState().setProcess(p.config.id, { prompt });
   };
 
@@ -203,6 +203,7 @@ export function createSupervisor(store: DeckStore, configs: ServiceConfig[], roo
     const [cmd, ...args] = devCommand(p.config, pm);
     p.parser = parserFor(p.config.kind);
     p.progress = createProgressTracker();
+    p.raw.resetLive();
     p.stopping = false;
     p.child = undefined;
     let term: IPty;
@@ -232,7 +233,7 @@ export function createSupervisor(store: DeckStore, configs: ServiceConfig[], roo
 
     term.onData((chunk) => {
       if (p.term !== term) return;
-      for (const line of splitter.push(chunk)) ingest(p, line);
+      for (const { text, cr } of splitter.pushLines(chunk)) ingest(p, text, cr);
       clearTimeout(p.quietTimer);
       p.quietTimer = setTimeout(() => flushQuiet(p), QUIET_MS);
       // New output answers any open question; read again once it settles.
@@ -273,6 +274,7 @@ export function createSupervisor(store: DeckStore, configs: ServiceConfig[], roo
     p.startedAt = Date.now();
     p.parser = parserFor(p.config.kind);
     p.progress = createProgressTracker();
+    p.raw.resetLive();
     p.splitters = [];
     p.stopping = false;
     record();
@@ -285,7 +287,7 @@ export function createSupervisor(store: DeckStore, configs: ServiceConfig[], roo
       stream.setEncoding('utf8').on('error', () => undefined);
       stream.on('data', (chunk: string) => {
         if (p.child !== child) return;
-        for (const line of splitter.push(chunk)) ingest(p, line);
+        for (const { text, cr } of splitter.pushLines(chunk)) ingest(p, text, cr);
         clearTimeout(p.quietTimer);
         p.quietTimer = setTimeout(() => flushQuiet(p), QUIET_MS);
       });
@@ -377,8 +379,9 @@ export function createSupervisor(store: DeckStore, configs: ServiceConfig[], roo
     rawLines(id) {
       const p = procs.get(id);
       if (!p) return [];
-      if (p.raw.length <= RAW_LINES) return p.raw;
-      return (p.rawView ??= p.raw.slice(p.raw.length - RAW_LINES));
+      const lines = p.raw.lines;
+      if (lines.length <= RAW_LINES) return lines;
+      return (p.rawView ??= lines.slice(lines.length - RAW_LINES));
     },
 
     onRaw(id, cb) {

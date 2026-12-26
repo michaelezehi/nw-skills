@@ -8,7 +8,8 @@ import { Box, Text } from 'ink';
 import type { ServiceState } from '../types.ts';
 import { Panel, Row, panelInner } from './Panel.tsx';
 import { useTone, serviceHue } from './theme.ts';
-import { capsule, capsuleBar, sparkline } from './glyphs.ts';
+import { GradientCapsuleBar, semanticPalette } from './ProgressBar.tsx';
+import { capsule, sparkline } from './glyphs.ts';
 import { formatClock, formatMb, formatMbShort, formatMs, padEnd, padStart, truncateEnd, cellWidth } from './format.ts';
 import { glyph, hotColor, isHot, statusLook } from './sprites.ts';
 import { PILL_WIDTH } from './layout.ts';
@@ -53,8 +54,10 @@ export function displayRuntime(runtime: string, width = Infinity): string {
 
 export const ServiceCard = memo(function ServiceCard({ service, maxMemMb, width, rows, selected, focused, frame, spinning = true, now = Date.now() }: ServiceCardProps) {
   const tone = useTone();
+  const pal = semanticPalette(tone);
   const inner = panelInner(width);
   const look = statusLook(service.status, frame, spinning, tone);
+  const statusColor = service.status === 'ready' ? pal.done : service.status === 'compiling' || service.status === 'starting' ? pal.amber : look.color;
   const port = service.port ? `:${service.port}` : '';
   const title = service.label.toUpperCase();
   const stopped = service.status === 'stopped' || service.status === 'crashed';
@@ -74,11 +77,11 @@ export const ServiceCard = memo(function ServiceCard({ service, maxMemMb, width,
           ? `exit ${service.exitCode ?? '?'}`
           : '';
 
-  // Row 2: capsule bar and memory.
+  // Row 2: gradient capsule bar and memory.
   const memText = formatMb(service.memMb);
   const trouble = serverInTrouble(service.memMb);
   const barInner = Math.max(2, inner - 2 - 1 - 7);
-  const bar = capsuleBar(maxMemMb > 0 ? (service.memMb / maxMemMb) * 100 : 0, barInner);
+  const memPct = maxMemMb > 0 ? (service.memMb / maxMemMb) * 100 : 0;
 
   // Row 3: sparkline, then the last reload or start time.
   const reload = service.lastReload;
@@ -93,23 +96,20 @@ export const ServiceCard = memo(function ServiceCard({ service, maxMemMb, width,
   return (
     <Panel title={title} width={width} rows={rows} focused={focused && selected} titleColor={trouble ? tone.error : selected ? tone.accent : serviceHue(tone, service.id, tone.text)} borderColor={trouble ? tone.error : undefined}>
       <Row>
-        <Text color={look.color}>{look.glyph} </Text>
-        <Text color={look.color}>{padEnd(look.word, statusWidth)}</Text>
-        <Text color={tone.muted}>{portLink(service, port)}</Text>
+        <Text color={statusColor}>{look.glyph} </Text>
+        <Text color={statusColor} bold={service.status === 'ready'}>{padEnd(look.word, statusWidth)}</Text>
+        <Text color={pal.active} bold>{portLink(service, port)}</Text>
       </Row>
       <Row>
-        <Text color={service.status === 'compiling' ? tone.activity : tone.muted}>{padEnd(truncateEnd(runtimeText, runtimeWidth), runtimeWidth)}</Text>
-        {cpu ? <Text color={tone.text}> {cpu}</Text> : null}
+        <Text color={service.status === 'compiling' ? pal.amber : tone.muted}>{padEnd(truncateEnd(runtimeText, runtimeWidth), runtimeWidth)}</Text>
+        {cpu ? <Text color={pal.amber}> {cpu}</Text> : null}
       </Row>
       <Row>
-        <Text color={tone.line}>{capsule.left}</Text>
-        <Text color={trouble ? tone.error : service.memMb / Math.max(1, maxMemMb) > 0.85 ? tone.activity : serviceHue(tone, service.id, tone.accent)}>{bar.filled}</Text>
-        <Text color={tone.line}>{bar.empty}</Text>
-        <Text color={tone.line}>{capsule.right}</Text>
-        <Text color={trouble ? tone.error : tone.text}>{padStart(memText, 7)}</Text>
+        <GradientCapsuleBar percent={memPct} width={barInner} failed={trouble} />
+        <Text color={trouble ? tone.error : tone.text} bold={trouble}>{padStart(memText, 7)}</Text>
       </Row>
       <Row>
-        <Text color={tone.activity} dimColor={!isHot(reload?.at, now)}>
+        <Text color={isHot(reload?.at, now) ? pal.amber : pal.teal}>
           {sparkline(service.memHistory, sparkWidth)}
         </Text>
         <Text color={hotColor(reload?.at, now, tone)}> {tailGlyph} </Text>

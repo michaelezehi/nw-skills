@@ -4,6 +4,7 @@ import { Text } from 'ink';
 import type { DevEvent, DevEventKind } from '../types.ts';
 import { Panel, Row, panelInner } from './Panel.tsx';
 import { useTone, serviceHue, SLOW_CALL_MS, type Tone } from './theme.ts';
+import { semanticPalette } from './stylePalette.ts';
 import { formatClockSeconds, formatMs, padEnd, padStart, truncateEnd } from './format.ts';
 import { glyph, hotColor } from './sprites.ts';
 
@@ -13,26 +14,27 @@ interface Look {
 }
 
 export function lookFor(event: DevEvent, now: number, tone: Tone): Look {
+  const pal = semanticPalette(tone);
   const kind: DevEventKind = event.kind;
   switch (kind) {
     case 'ready':
-      return { glyph: glyph.dot, color: tone.accent };
+      return { glyph: glyph.dot, color: pal.done };
     case 'reload':
       return { glyph: glyph.bolt, color: hotColor(event.at, now, tone) };
     case 'compile':
-      return { glyph: '◐', color: tone.activity };
+      return { glyph: '◐', color: pal.amber };
     case 'request':
       return { glyph: '→', color: event.status !== undefined && event.status >= 400 ? tone.error : tone.muted };
     case 'push':
-      return { glyph: glyph.push, color: tone.activity };
+      return { glyph: glyph.push, color: pal.teal };
     case 'error':
       return { glyph: glyph.crack, color: tone.error };
     case 'recovered':
-      return { glyph: '✓', color: tone.accent };
+      return { glyph: '✓', color: pal.done };
     case 'exit':
       return { glyph: '×', color: tone.error };
     case 'restart':
-      return { glyph: glyph.restart, color: tone.activity };
+      return { glyph: glyph.restart, color: pal.amber };
     case 'info':
       return { glyph: '·', color: tone.muted };
   }

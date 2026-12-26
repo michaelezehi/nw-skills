@@ -4,7 +4,7 @@
  * through the deck reducer, which drops the preview because the view is no longer open.
  */
 import { useReducer, useRef, useState } from 'react';
-import { PRESETS, writeTheme, type Theme } from '../themeFile.ts';
+import { PRESETS, STYLE_LABELS, nextDeckStyle, writeTheme, type DeckStyle, type Theme } from '../themeFile.ts';
 import type { Tone } from './theme.ts';
 import { initialPalette, reducePalette, type PaletteAction, type PaletteState } from './paletteState.ts';
 
@@ -24,6 +24,10 @@ export interface PaletteSession {
   saved: Theme;
   /** The colours the deck wears right now: the preview while open, else what is saved. */
   toneFor(open: boolean): Tone;
+  /** The active visual style variant (`aurora`, `swiss`, `cyber`, `zen`). */
+  style: DeckStyle;
+  /** Cycle to the next visual style variant on the fly, saving it to theme.json. Returns its display name. */
+  cycleStyle(): string;
   /** Start a session from the saved theme. */
   open(): void;
   /**
@@ -35,6 +39,8 @@ export interface PaletteSession {
 
 export function usePalette(initial: Theme): PaletteSession {
   const [saved, setSaved] = useState(initial);
+  const savedRef = useRef(saved);
+  savedRef.current = saved;
   const [state, dispatch] = useReducer(reducePalette, initial, initialPalette);
   // Keys can land several to a tick, before React re-renders; `latest` keeps the handler honest.
   const latest = useRef(state);
@@ -45,11 +51,22 @@ export function usePalette(initial: Theme): PaletteSession {
   };
 
   const save = (): string => {
-    const theme = latest.current.preview;
+    const base = latest.current.preview;
+    const theme: Theme = savedRef.current.style ? { ...base, style: savedRef.current.style } : base;
     writeTheme(theme);
+    savedRef.current = theme;
     setSaved(theme);
     apply({ type: 'saved', theme });
     return PRESETS.find((p) => p.name === theme.preset)?.label ?? 'custom';
+  };
+
+  const cycleStyle = (): string => {
+    const next = nextDeckStyle(savedRef.current.style);
+    const theme: Theme = { ...savedRef.current, style: next };
+    writeTheme(theme);
+    savedRef.current = theme;
+    setSaved(theme);
+    return STYLE_LABELS[next];
   };
 
   const handleKey = (input: string, key: PaletteKey): boolean | string => {
@@ -75,6 +92,8 @@ export function usePalette(initial: Theme): PaletteSession {
     state,
     saved,
     toneFor: (open) => (open ? state.preview.colors : saved.colors),
+    style: saved.style ?? 'aurora',
+    cycleStyle,
     open: () => apply({ type: 'open', theme: saved }),
     handleKey,
   };

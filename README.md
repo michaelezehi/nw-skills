@@ -138,6 +138,7 @@ claude plugin install savvy-progress@nw-skills
 | [`tracker`](mods/tracker/hooks/register.tsx) | Draws a fence tagged `tracker` as a progress card: a title with a status dot and a count pill, a gradient bar, a metric line, then numbered steps split by dashed rules with badge pills. A click on a step opens its detail line. Only the newest card is drawn whole; earlier ones fold to a line. | Original |
 | [`callouts`](mods/callouts/hooks/register.tsx) | Holds everything a reply marks for you (`> [!ACTION]`, `[!ASK]`, `[!INPUT]`, `[!SECRET]`, `[!REVIEW]`) in one card above the prompt, with round buttons and the `(recommended)` option first and filled. `/buttons` picks round, pill or flat. | Original |
 | [`calm`](mods/calm/README.md) | Folds earlier replies to a line, quiets meters and suggestions while Claude works or waits on you, rounds other mods' buttons above the prompt, and lays out the Plan pane as spaced sections. List it first in `enabledPlugins`. | Original |
+| [`roomy`](mods/roomy/README.md) | Draws a reply's tables, simple charts and code as themed, padded panels, with a blank row between blocks. `/tables` picks a theme and a variant. List it, `readout` and `tracker` before any mod that draws whole replies, such as skins. | Original |
 
 The skills and commands report to the progress panel by the rules in [`references/progress-panel.md`](references/progress-panel.md). Copy it to `~/.claude/references/`. Without savvy-progress installed they skip it.
 

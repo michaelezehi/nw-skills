@@ -84,6 +84,11 @@
       "name": "calm",
       "source": "./mods/calm",
       "description": "Folds earlier replies, quiets meters and suggestions while Claude works or waits on you, rounds buttons above the prompt, and lays out the Plan pane"
+    },
+    {
+      "name": "roomy",
+      "source": "./mods/roomy",
+      "description": "Themed tables, bar charts and code panels, and space between the blocks of a reply"
     }
   ]
 }

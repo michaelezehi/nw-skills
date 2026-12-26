@@ -27,6 +27,10 @@ declare module 'claude-code' {
     tracker: {
       /** Step indexes whose open state the person flipped, per fence. */
       flipped: number[]
+      /** The newest tracker fence's source: every other one folds to a line. */
+      latest: string
+      /** Older cards the person opened, one value per fence. */
+      isOpen: boolean
     }
   }
 }

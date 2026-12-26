@@ -61,6 +61,12 @@ export function parseTracker(source: string): Tracker | null {
   return tracker.steps.length > 0 ? tracker : null
 }
 
+/** The source of the last closed tracker fence in a reply, or null when it holds none. */
+export function lastFence(text: string): string | null {
+  const all = [...text.replace(/\r/g, '').matchAll(/^```tracker[^\n]*\n([\s\S]*?)^```\s*$/gm)]
+  return all.at(-1)?.[1]?.trim() ?? null
+}
+
 /** Done and total from the header's `X / N done`, or counted from the steps. */
 export function progressOf(t: Tracker): { done: number; total: number; percent: number } {
   const m = t.count.match(COUNT)

@@ -1,30 +1,43 @@
 // tracker: a ```tracker fence in a reply draws as a progress card. A bold title with its
 // status dot and a count pill, a full-width gradient bar, the metric line, then numbered
 // steps split by dashed rules, each with its badge pill. A step with detail lines opens on
-// a click; the active step (or the last finished one) starts open.
+// a click; the active step (or the last finished one) starts open. Only the newest card is
+// drawn whole: a later one says all an earlier one did, so earlier ones fold to a line.
 import { atom, memberOf, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
 import type { Status } from '../types'
 
-import { gradient, openByDefault, parseTracker, progressOf } from './parse'
+import { gradient, lastFence, openByDefault, parseTracker, progressOf } from './parse'
 
 export const STOPS = ['#34d399', '#22d3ee', '#818cf8']
-const FG = '#e4e4e7'
-const MUTED = '#8b8b94'
-const LINE = '#3f3f46'
-const TRACK = '#27272a'
+// Exact greys: a 256-colour terminal rounds a tinted one to something else.
+const FG = '#eeeeee'
+const MUTED = '#8a8a8a'
+const LINE = '#444444'
+const TRACK = '#303030'
 const CELLS = 48
 
 const TONE: Record<Status, { dot: string; pill: string; text: string }> = {
-  done: { dot: '#34d399', pill: '#063b2a', text: '#34d399' },
-  active: { dot: '#22d3ee', pill: '#083344', text: '#22d3ee' },
-  queued: { dot: '#71717a', pill: '#27272a', text: '#a1a1aa' },
+  done: { dot: '#34d399', pill: '#005f5f', text: '#87ffd7' },
+  active: { dot: '#22d3ee', pill: '#00afd7', text: '#000000' },
+  queued: { dot: '#767676', pill: '#303030', text: '#a8a8a8' },
 }
 
 const flippedAtom = atom({ plugin: 'tracker', key: 'flipped' } as const, [] as number[])
 
+const latestAtom = atom({ plugin: 'tracker', key: 'latest' } as const, '')
+const isOpenAtom = atom({ plugin: 'tracker', key: 'isOpen' } as const, false)
+
 export const register: Register = on => {
+  // A step's text is whole before its rows settle, mid-turn replies included.
+  on('turn.step', async function* ($, e, next) {
+    const result = yield* next(e)
+    const fence = e.agentId === undefined ? lastFence(result.answer) : null
+    if (fence !== null) await update($, latestAtom, () => fence)
+    return result
+  })
+
   on('ui.render', { component: 'CodeBlock', props: { language: 'tracker' } }, async ($, e, next) => {
     if (!e.props.isClosed) return next(e)
     const t = parseTracker(e.props.source)
@@ -36,6 +49,20 @@ export const register: Register = on => {
     const start = openByDefault(t.steps)
     const { done, total, percent } = progressOf(t)
     const isDone = total > 0 && done >= total
+    const latest = await read($, latestAtom)
+    const isOld = latest !== '' && latest !== e.props.source.trim()
+    const openRef = memberOf(isOpenAtom, e)
+    if (isOld && !(await read($, openRef))) {
+      return (
+        <Box key="tracker-old" flexDirection="row" gap={1}>
+          <Text color={TONE[isDone ? 'done' : t.status].dot}>{isDone ? '●' : '◐'}</Text>
+          <Button key="tracker-open" label={t.title} plain onPress={() => update($, openRef, () => true)}>
+            <Text color={MUTED}>{`${t.title}  ${done} / ${total} · ${percent}%`}</Text>
+            <Text color={LINE}>{'  ▸'}</Text>
+          </Button>
+        </Box>
+      )
+    }
     const headTone = TONE[isDone ? 'done' : t.status]
     const filled = Math.round((percent / 100) * CELLS)
     const hasDetail = t.steps.some(s => s.detail.length > 0)
@@ -58,8 +85,10 @@ export const register: Register = on => {
     const cells: JSX.Element[] = []
     for (let i = 0; i < CELLS; i++) {
       cells.push(
-        <Box key={`cell-${i}`} flexGrow={1} backgroundColor={i < filled ? gradient(STOPS, i / (CELLS - 1)) : TRACK}>
-          <Text> </Text>
+        <Box key={`cell-${i}`} flexGrow={1} overflow="hidden" height={1}>
+          <Text color={i < filled ? gradient(STOPS, i / (CELLS - 1)) : TRACK} wrap="truncate">
+            {'▄'.repeat(8)}
+          </Text>
         </Box>,
       )
     }

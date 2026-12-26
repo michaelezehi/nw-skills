@@ -12,7 +12,7 @@ import { DEFAULT, BG, FAINT, Grid, POLE, WHITE, mix, rgbOf } from './cells'
 import { partyFrame } from './motion'
 import { CLAY, COSTUMES, INK, crabBody } from './sprites'
 import type { Fill } from './sprites'
-import { breathe, lineCells } from './swag'
+import { breathe, gradientBar, lineCells } from './swag'
 
 type Ui = Elements['terminal']
 type Planned = PlannedTask & { n: number }
@@ -190,19 +190,6 @@ export type PaneProps = {
   toggleOpen: (id: string) => void
 }
 
-// Below this many columns the four tiles would be cut off, so the numbers go on one line.
-const TILES_FROM = 60
-
-function tile(ui: Ui, key: string, label: string, value: string): JSX.Element {
-  const { Box, Text } = ui
-  return (
-    <Box key={key} flexDirection="column" flexGrow={1} borderStyle="round" borderColor="#3d3d44" paddingX={1}>
-      <Text dimColor>{label}</Text>
-      <Text bold>{value}</Text>
-    </Box>
-  )
-}
-
 function agentCard(ui: Ui, p: PaneProps, a: AgentRun): JSX.Element {
   const { Box, Text, Raster } = ui
   const { look } = p
@@ -271,35 +258,56 @@ function plannedCard(ui: Ui, p: PaneProps, pl: Planned): JSX.Element {
 // cut off by the default third of the screen. `open` is the rows the open
 // finished cards add (digestRows).
 export function paneRows(p: { title: string; running: number; finished: number; planned: number; isCompact: boolean; isDoneCollapsed: boolean; open?: number }): number {
-  const header = (p.title !== '' ? 1 : 0) + 3 + 1
+  const header = (p.title !== '' ? 1 : 0) + 3
   if (p.isCompact) return header + 1
-  const cards = (n: number, size: number) => (n > 0 ? 1 + n * size : 0)
-  const finished = p.finished > 0 ? 2 + (p.isDoneCollapsed ? 0 : p.finished * 5 + (p.open ?? 0)) : 0
-  return header + 1 + Math.max(1, cards(p.running, 6) + finished + (p.planned > 0 ? 2 + p.planned : 0))
+    const finished = p.finished > 0 ? 2 + (p.isDoneCollapsed ? 0 : p.finished * 5 + (p.open ?? 0)) : 0
+  return header + 1 + Math.max(1, p.running * 6 + finished + (p.planned > 0 ? 2 + p.planned : 0))
 }
 
 export function terminalPane(ui: Ui, p: PaneProps): JSX.Element {
-  const { Box, Text } = ui
+  const { Box, Text, Raster } = ui
   const { look } = p
   const s = look.s
   const isEmpty = p.running.length + p.finished.length + p.planned.length === 0
 
+  const all = p.running.length + p.finished.length + p.planned.length
+  const width = Math.max(10, p.columns - 2)
+  const chip = (text: string, color: string, fill: string): JSX.Element => (
+    <Text color={color} backgroundColor={fill} bold>
+      {` ${text} `}
+    </Text>
+  )
+
+  if (isEmpty) {
+    return (
+      <Box flexDirection="column" alignItems="center" marginTop={2} rowGap={1}>
+        <Raster key="crab-idle" columns={CRAB_COLS} rows={CRAB_ROWS} cells={crabCells('other', '#d97757', null, false)} />
+        <Text bold>{s.empty}</Text>
+        <Text dimColor>{s.emptyHint}</Text>
+      </Box>
+    )
+  }
+
+  // Who is out, at a glance: a chip a state, the crew's own bar, the numbers under it.
   const header = (
     <Box flexDirection="column">
-      {p.title !== '' && <Text bold>{p.title}</Text>}
-      {p.columns < TILES_FROM ? (
-        <Text dimColor wrap="truncate-end">
-          {[look.fmtCost(p.totals.session), `${look.fmtTokens(p.totals.tokens)} ${s.tokensWord}`, look.fmtTime(p.totals.time)].join(' · ')}
+      {p.title !== '' && (
+        <Text bold wrap="truncate-end">
+          {p.title}
         </Text>
-      ) : (
-      <Box flexDirection="row" gap={1}>
-        {tile(ui, 'active', s.active ?? 'Active', `≈${look.fmtCost(p.totals.active)}`)}
-        {tile(ui, 'session', s.session ?? 'Session', look.fmtCost(p.totals.session))}
-        {tile(ui, 'tokens', s.tokens ?? 'Tokens', look.fmtTokens(p.totals.tokens))}
-        {tile(ui, 'time', s.time ?? 'Time', look.fmtTime(p.totals.time))}
-      </Box>
       )}
-      {p.toggleCompact}
+      <Box flexDirection="row" justifyContent="space-between">
+        <Box flexDirection="row" gap={1}>
+          {p.running.length > 0 && chip(`${p.running.length} ${s.isRunning}`, '#000000', '#5fd7af')}
+          {p.planned.length > 0 && chip(`${p.planned.length} ${s.queued}`, '#eeeeee', '#444444')}
+          {p.finished.length > 0 && chip(`${p.finished.length} ${s.doneWord}`, '#87ffd7', '#005f5f')}
+        </Box>
+        {p.toggleCompact}
+      </Box>
+      <Raster key="crew-bar" columns={width} rows={1} cells={gradientBar(width, p.finished.length / all, { frame: p.frame, isMoving: p.running.length > 0, party: null })} />
+      <Text dimColor wrap="truncate-end">
+        {[look.fmtCost(p.totals.session), `${look.fmtTokens(p.totals.tokens)} ${s.tokensWord}`, look.fmtTime(p.totals.time)].join('  ·  ')}
+      </Text>
     </Box>
   )
 
@@ -327,8 +335,6 @@ export function terminalPane(ui: Ui, p: PaneProps): JSX.Element {
     <Box flexDirection="column">
       {header}
       <Box flexDirection="column" marginTop={1}>
-        {isEmpty && <Text dimColor>{s.empty}</Text>}
-        {p.running.length > 0 && <Text bold color="#5fd7af">{s.running} · {p.running.length}</Text>}
         {p.running.map(a => agentCard(ui, p, a))}
         {p.finished.length > 0 && <Box marginTop={1}>{p.toggleDone}</Box>}
         {!p.isDoneCollapsed && p.finished.map(a => agentCard(ui, p, a))}

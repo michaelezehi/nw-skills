@@ -3,9 +3,8 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { MainCall, MainThread } from '../types'
 
-// The top of the agents pane: what the main thread is doing right now, in the
-// words its own tool calls give (a Bash call's description, an edit's path),
-// with the last few calls under it. Subagents keep their own cards below.
+// The foot of the agents pane: what the main thread is doing right now, in the words its own
+// tool calls give (a Bash call's description, an edit's path). The agents come first.
 
 const main = atom({ plugin: 'savvy-progress', key: 'main' } as const, {
   isBusy: false,
@@ -17,8 +16,7 @@ const main = atom({ plugin: 'savvy-progress', key: 'main' } as const, {
 } as MainThread)
 
 /** Rows the section takes in the pane, so its height never jumps. */
-export const NOW_ROWS = 7
-const LOG = 4
+export const NOW_ROWS = 3
 const TICK_MS = 1_000
 const QUIET = /^mcp__savvy-progress__/
 const WRITES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
@@ -113,42 +111,29 @@ type Ui = {
   Text: (p: Record<string, unknown>) => JSX.Element
 }
 
-/** The pane's body with the Now section above it. */
+/** The pane's body, agents first, with one line under it for what the main thread is doing. */
 export async function nowOver($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], body: JSX.Element): Promise<JSX.Element> {
   const { Box, Text } = $.ui.resolve(e) as unknown as Ui
   const m = await read($, main)
   const at = await $.clock.now()
-  const head = m.isBusy ? `Working · ${fmtAgo(at - m.turnAt)}` : m.lastTurnMs ? `Waiting for you · last turn ${fmtAgo(m.lastTurnMs)}` : 'Ready'
-  const current = m.active.at(-1)
-  const log = m.log.slice(-LOG).reverse()
-
-  const line = (c: MainCall, glyph: string, color: string, time: string) => (
-    <Box key={`now-${c.id}-${glyph}`} flexDirection="row" gap={1}>
-      <Text color={color}>{glyph}</Text>
-      <Box flexGrow={1} flexShrink={1}>
-        <Text wrap="truncate-end" dimColor={glyph !== '▸'}>
-          <Text bold={glyph === '▸'}>{c.tool}</Text> {c.label}
-        </Text>
-      </Box>
-      <Box flexShrink={0}>
-        <Text dimColor>{time}</Text>
-      </Box>
-    </Box>
-  )
+  const current = m.active.at(-1) ?? (m.isBusy ? m.log.at(-1) : undefined)
+  const head = m.isBusy ? `Working ${fmtAgo(at - m.turnAt)}` : m.lastTurnMs ? `Waiting for you · last turn ${fmtAgo(m.lastTurnMs)}` : 'Ready'
 
   return (
     <Box flexDirection="column">
-      <Box flexDirection="column" height={NOW_ROWS - 1} marginBottom={1}>
-        <Text bold color={m.isBusy ? '#8f8cf4' : undefined} wrap="truncate-end">
+      {body}
+      <Box key="now-main" flexDirection="column" marginTop={1} paddingLeft={1}>
+        <Text color={m.isBusy ? '#5fd7ff' : '#8a8a8a'} bold={m.isBusy} wrap="truncate-end">
           {m.isBusy ? '● ' : '○ '}
           {head}
         </Text>
-        {current
-          ? line(current, '▸', '#8f8cf4', fmtAgo(at - current.at))
-          : m.isBusy && <Text dimColor>{'  '}Thinking…</Text>}
-        {log.map(c => line(c, c.isError ? '✗' : c.isWrite ? '✎' : '✓', c.isError ? 'red' : c.isWrite ? 'yellow' : 'green', fmtAgo(c.ms)))}
+        {current && (
+          <Text color="#8a8a8a" wrap="truncate-end">
+            {'  '}
+            {current.label || current.tool}
+          </Text>
+        )}
       </Box>
-      {body}
     </Box>
   )
 }

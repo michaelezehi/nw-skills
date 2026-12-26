@@ -64,8 +64,9 @@ describe('terminal', () => {
     expect((await panel.find({ key: 'crab-a-Build the landing page' }))?.type).toBe('Raster')
     expect((await panel.find({ key: 'line-a-Build the landing page' }))?.type).toBe('Raster')
     expect(await panel.find({ key: 'plan-4' })).toBeDefined()
-    expect(await panel.find({ type: 'Text', text: /^Active$/ })).toBeDefined()
-    expect(await panel.find({ type: 'Text', text: /^Session$/ })).toBeDefined()
+    expect(await panel.find({ type: 'Text', text: ' 2 running ' })).toBeDefined()
+    expect(await panel.find({ type: 'Text', text: ' 2 queued ' })).toBeDefined()
+    expect((await panel.find({ key: 'crew-bar' }))?.type).toBe('Raster')
   })
 
   test('a pane too narrow to place lists its running agents under the bar', async ($, on) => {
@@ -81,9 +82,9 @@ describe('terminal', () => {
     await $.agent.spawn(spawn('Build the landing page', 'savvy-flow:savvy-light'))
     await $.agent.spawn(spawn('Design the launch graphics', 'savvy-flow:savvy-medium'))
 
-    // The plan opens the pane: header 5, gap 1, the queued heading 2 and a row for each of 4,
-    // then 7 for the Now section above them.
-    expect(opens[0]?.rows).toBe(19)
+    // The plan alone opens nothing; the first agent does, once: a title, header 3 and a gap, a
+    // framed card of 6, the queued heading 2 and a row for each of 3, then 3 for the main thread.
+    expect(opens.map(o => o.rows)).toEqual([19])
     const row = await $.ui.mount({ plugin: 'savvy-progress', surface: 'terminal', component: 'AbovePrompt', props: band })
     expect(await row.find({ key: 'band-a-Build the landing page' })).toBeDefined()
     expect(await row.find({ key: 'band-a-Design the launch graphics' })).toBeDefined()
@@ -170,6 +171,28 @@ describe('motion', () => {
     await $.agent.spawn(spawn('Build the landing page', 'savvy-flow:savvy-light'))
     await settle()
     expect(frames.length).toBe(1)
+  })
+})
+
+describe('the pane opens for agents only', () => {
+  test('a session start and a plan open nothing, any kind of agent does', async ($, on) => {
+    mock.clock(on)
+    mock.env(on, {})
+    const opens: string[] = []
+    on('session.start', ($, e) => ({ cwd: e.cwd }))
+    on('command.register', ($, e) => ({ value: { command: e.name } }))
+    on('tool.register', ($, e) => ({ value: { tool: `mcp__savvy-progress__${e.name}` } }))
+    on('ui.panes', () => ({ value: [] }))
+    on('ui.open', ($, e) => {
+      opens.push(e.id)
+      return { value: { isPlaced: true } }
+    })
+    on('agent.spawn', ($, e) => ({ model: 'claude-opus-5-6', agentId: `a-${e.description}` }))
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    await $.tool.call(plan as never)
+    expect(opens).toEqual([])
+    await $.agent.spawn(spawn('Look around', 'Explore'))
+    expect(opens).toEqual(['savvy-agents'])
   })
 })
 

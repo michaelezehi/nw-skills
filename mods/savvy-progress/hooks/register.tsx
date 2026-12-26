@@ -59,7 +59,8 @@ const STRINGS = {
     running: 'Running',
     finished: 'Finished',
     planned: 'Planned',
-    empty: 'No subagents yet.',
+    empty: 'No agents out',
+    emptyHint: 'They show up here as soon as one starts.',
     round: 'round',
     failed: 'error',
     after: 'after',
@@ -92,7 +93,8 @@ const STRINGS = {
     running: 'Работают',
     finished: 'Завершены',
     planned: 'Запланированы',
-    empty: 'Субагентов пока нет.',
+    empty: 'Субагентов пока нет',
+    emptyHint: 'Появятся здесь, как только начнут работу.',
     round: 'раунд',
     failed: 'ошибка',
     after: 'после',
@@ -456,7 +458,6 @@ export const register: Register = (on, options) => {
       draw: async at => void (await update($, now, () => at)),
     })
     kick()
-    void openPane($).catch(() => undefined)
     return started
   })
   registerNow(on)
@@ -480,7 +481,6 @@ export const register: Register = (on, options) => {
       await update($, now, () => finishedAt)
     }
     kick()
-    if (next && input.tasks?.length) await autoOpen($, next.title)
     return { result: `ok: ${label(next ?? blank())}` }
   })
 
@@ -544,10 +544,10 @@ export const register: Register = (on, options) => {
     })
     await update($, now, () => at)
     kick()
-    if (e.subagentType.startsWith('savvy-')) {
-      const f = await read($, flow)
-      await autoOpen($, f && !f.isFinished ? f.title : 'savvy-flow')
-    }
+    // The pane opens itself for agents and nothing else: once a flow, so one the person closed
+    // stays closed. The plan and the main thread's own work are on the board above the prompt.
+    const f = await read($, flow)
+    await autoOpen($, f && !f.isFinished ? f.title : 'agents')
     if ((await paneOf($))?.isPlaced) await openPane($)
     return started
   })

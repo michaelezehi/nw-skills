@@ -1,7 +1,7 @@
 {
   "name": "flags",
-  "version": "0.1.1",
-  "description": "Plants a pixel checkpoint flag beside every message you type, numbered and coloured, so your own words are easy to find in a long chat. A long message folds to its first lines once you send the next one. A strip above the prompt has arrows that jump from flag to flag, and a list of your messages to pick from. /flag 3 jumps by number",
+  "version": "0.2.0",
+  "description": "Plants a pixel checkpoint flag beside every message you type, numbered and coloured, so your own words are easy to find in a long chat. A long message folds to its first lines once you send the next one. A strip above the prompt has arrows that jump from flag to flag, and a list of your messages to pick from. Option+up and Option+down jump from the keyboard, and /flag 3 by number",
   "types": "./types/index.d.ts",
   "author": {
     "name": "Michael Ezehi"

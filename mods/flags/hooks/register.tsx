@@ -24,6 +24,13 @@ const LISTED = 8
 
 /** The newest reply's id: the foot of the chat has no name of its own to jump to. */
 let lastReply = ''
+/** The person folded the panel above the prompt away. */
+let isStripHidden = false
+/** The chat was scrolled back when the strip last drew. */
+let wasBack = false
+
+/** Keys at the prompt, and where each goes. Plain up and down stay the prompt's own history. */
+export const CHORDS: Readonly<Record<string, 'up' | 'down' | 'end'>> = { 'ctrl+x u': 'up', 'ctrl+x n': 'down', 'ctrl+x l': 'end' }
 
 /** The marks in the chat's own order: rows can be drawn out of it, as on a resume. */
 async function ordered($: EngineInterface): Promise<Mark[]> {
@@ -50,9 +57,20 @@ async function toFoot($: EngineInterface): Promise<boolean> {
   return to ? reveal($, to, 'end') : true
 }
 
+// Reads only what is already sorted: a key has 50 ms to be answered before it goes on to the prompt.
 async function go($: EngineInterface, by: -1 | 1): Promise<void> {
-  const next = step(await ordered($), await read($, atAtom), by)
+  const marks = await read($, marksAtom)
+  const next = step(marks, await read($, atAtom), by)
   if (!(next ? await jump($, next.id) : await toFoot($))) $.ui.toast('That message is out of reach here.')
+  // With the panel hidden, nothing else says where the chat went.
+  else if (isStripHidden) $.ui.toast(next ? `⚑ ${marks.indexOf(next) + 1}/${marks.length}  ${titleOf(next.text).slice(0, 60)}` : 'Back at the end.')
+}
+
+/** Add a message, then put them all in the chat's order. */
+async function keep($: EngineInterface, mark: Mark): Promise<void> {
+  await update($, marksAtom, list => withMark(list, mark))
+  const sorted = (await ordered($)).map(m => m.id)
+  await update($, marksAtom, list => inOrder(list, sorted))
 }
 
 export const register: Register = on => {
@@ -90,6 +108,20 @@ export const register: Register = on => {
     return next(e)
   }).catch(($, e, next) => next(e))
 
+  // Taken before `next`, so the jump counts as the person's own and the key goes no further.
+  on('ui.key', { component: 'Prompt', key: ['up', 'down'], meta: true }, async ($, e, next) => {
+    if ((await read($, marksAtom)).length === 0) return next(e)
+    await go($, e.key === 'up' ? -1 : 1)
+    return {}
+  }).catch(($, e, next) => next(e))
+  on('ui.key', { component: 'Prompt', key: ['ctrl+x u', 'ctrl+x n', 'ctrl+x l'] }, async ($, e, next) => {
+    const to = CHORDS[e.key]
+    if (!to || (await read($, marksAtom)).length === 0) return next(e)
+    if (to === 'end') await toFoot($)
+    else await go($, to === 'up' ? -1 : 1)
+    return {}
+  }).catch(($, e, next) => next(e))
+
   on('ui.render', { component: 'AssistantMessage' }, ($, e, next) => {
     if (e.requestId && !e.props.isSummary) lastReply = e.requestId
     return next(e)
@@ -102,7 +134,7 @@ export const register: Register = on => {
     const marks = await read($, marksAtom)
     const known = marks.findIndex(m => m.id === id)
     // Written after this drawing is done: a hook that draws does not change what it reads.
-    if (known < 0 || marks[known]!.text !== text) $.clock.after(0, () => void update($, marksAtom, list => withMark(list, { id, text })).catch(() => undefined))
+    if (known < 0 || marks[known]!.text !== text) $.clock.after(0, () => void keep($, { id, text }).catch(() => undefined))
 
     const n = known < 0 ? marks.length : known
     const color = (await read($, atAtom)) === id ? REACHED : colorOf(n)
@@ -149,6 +181,10 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const marks = await read($, marksAtom)
     if (e.surface !== 'terminal' || e.props.hasSurvey || e.props.view.agentId !== undefined || marks.length < 2) return next(e)
+    isStripHidden = e.props.isCollapsed
+    // Scrolled back to the end by hand: the next arrow starts from there.
+    if (wasBack && e.props.view.isScrolledBack === false) $.clock.after(0, () => void update($, atAtom, () => '').catch(() => undefined))
+    wasBack = e.props.view.isScrolledBack === true
     const { Box, Text, Button } = $.ui.resolve(e)
     const at = e.props.view.isScrolledBack === false ? '' : await read($, atAtom)
     const i = marks.findIndex(m => m.id === at)
@@ -210,6 +246,9 @@ export const register: Register = on => {
               <Text color={FAINT}>end ⤓</Text>
             </Button>
           )}
+          <Box flexShrink={0}>
+            <Text color={FAINT}>⌥↑ ⌥↓</Text>
+          </Box>
         </Box>
       </Box>
     )

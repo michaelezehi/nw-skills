@@ -2,6 +2,7 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { COLORS, colorOf, flagCells } from '../hooks/flag'
+import { CHORDS } from '../hooks/register'
 import { foldOf, inOrder, step, titleOf, withMark } from '../hooks/marks'
 
 const m = (id: string, text = id) => ({ id, text })
@@ -106,5 +107,18 @@ describe('drawing', () => {
     expect(toasts).toEqual(['That message is out of reach here.'])
     expect(JSON.stringify(await row.drawn())).toContain('⚑ 3/3')
     expect(await row.find({ key: 'flag-end' })).toBeUndefined()
+  })
+
+  // The test engine cannot press a key at the prompt; this holds the two halves in step.
+  test('every chord goes somewhere, and none ends in anything but a letter', () => {
+    expect(CHORDS).toEqual({ 'ctrl+x u': 'up', 'ctrl+x n': 'down', 'ctrl+x l': 'end' })
+    for (const chord of Object.keys(CHORDS)) expect(chord).toMatch(/^ctrl\+x [a-z]$/)
+  })
+
+  test('the strip names the keys', async ($, on) => {
+    const { clock } = world(on)
+    for (const id of ['a', 'b']) await message($, id, `ask ${id}`)
+    await clock.settle()
+    expect(JSON.stringify(await (await strip($)).drawn())).toContain('⌥↑ ⌥↓')
   })
 })

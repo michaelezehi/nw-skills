@@ -200,5 +200,10 @@ Apply the highest-impact behavior-preserving fixes in each tested repo:
    scorecard HTML summarizing before/after numbers, every commit SHA, and the
    remaining backlog (`staged: true` schema indexes, `Date.now()` query cache
    sites, missing cursor pagination, and read-only repos lacking `node_modules`).
+   Format every HTML report using the clean editorial band layout in
+   `~/.claude/references/html-reports.md` (full-bleed coloured hero with left
+   headline and right dashed KPIs, opening real-data visual on white,
+   alternating tinted bands with `1px dashed` rules, light-first `light-dark()`
+   tokens, swappable accent hue, no card grids or pill badges).
 3. Report the concise before/after table and commit SHAs in chat. Never claim
    any check passed unless it ran after the final edit.

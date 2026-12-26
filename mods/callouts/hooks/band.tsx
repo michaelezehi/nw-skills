@@ -1,8 +1,11 @@
 // The card above the prompt: everything that waits on the person, in one place. The most
 // urgent item is open, with room around it and its answers as buttons, the recommended one
 // first and filled; the rest sit under it as one line each, and a click opens one.
+import type { Elements } from 'claude-code'
+
 import type { Callout, CalloutKind, Look, Palette } from '../types'
 
+import { ART, picture } from './art'
 import { button } from './button'
 import type { Table } from './button'
 import { CARD, INK, LINE, fillOf, neutral } from './palette'
@@ -10,6 +13,7 @@ import { plain } from './parse'
 
 export type BandInput = {
   ui: Table
+  isTerminal: boolean
   open: Callout[]
   palette: Palette
   look: Look
@@ -25,6 +29,12 @@ export type BandInput = {
   answer: (index: number, text: string) => void
   /** Drop item `index` without sending anything. */
   dismiss: (index: number) => void
+  /** What is typed in item `index`'s note, kept to go with whichever button is pressed. */
+  note: (index: number, value: string) => void
+  /** Send the note on its own; the item stays. */
+  sendNote: (index: number, value: string) => void
+  /** Notes sent so far: a new number gives an empty field. */
+  sent: number
   secretInput: (index: number, value: string) => void
   secretSubmit: (index: number) => void
 }
@@ -40,6 +50,13 @@ const HEADS: Record<CalloutKind, string> = {
 
 /** Blockers, then questions, then things worth a look. */
 const RANK: Record<CalloutKind, number> = { action: 0, secret: 1, ask: 2, input: 3, review: 4, done: 5 }
+
+/** A kind's picture; only the terminal draws one. */
+export function pictureOf(ui: Table, kind: CalloutKind, color: string): JSX.Element {
+  const { Raster } = ui as Elements['terminal']
+  const { columns, rows, cells } = picture(ART[kind], color)
+  return <Raster key={`art-${kind}`} columns={columns} rows={rows} cells={cells} />
+}
 
 export const PICK = '★ RECOMMENDED'
 
@@ -91,14 +108,18 @@ export function band(p: BandInput): JSX.Element | null {
   const muted = neutral(p.palette.muted)
   // Border and padding take three cells a side.
   const inner = Math.max(20, p.columns - 6)
-  const title = wrapText(plain(c.title), inner)
-  const body = c.body.flatMap(line => wrapText(plain(line), inner))
+  // The picture stands left of the words, so they wrap in what is left beside it.
+  const hasArt = p.isTerminal && p.columns >= 60 && p.maxRows >= 16
+  const words = hasArt ? inner - 11 : inner
+  const title = wrapText(plain(c.title), words)
+  const body = c.body.flatMap(line => wrapText(plain(line), words))
   const options = c.kind === 'ask' ? orderOptions(c) : []
 
   // Rows the roomy card needs; without them the buttons go flat and the padding goes.
   const optionRows = options.reduce((n, o) => n + wrapText(plain(o.text), inner - 9).length + 2 + (o.isPick ? 1 : 0), 0)
-  const need = 6 + title.length + (body.length ? body.length + 1 : 0) + optionRows + 4 + others.length
+  const need = 8 + title.length + (body.length ? body.length + 1 : 0) + optionRows + 4 + (hasArt ? Math.max(0, 4 - title.length - body.length) : 0) + others.length
   const isTight = need > p.maxRows
+  const art = hasArt && !isTight ? pictureOf(p.ui, c.kind, fill) : null
   const look: Look = isTight && p.look === 'round' ? 'flat' : p.look
 
   const later = button(p.ui, { key: `later-${i}`, label: 'Not now', look, hotkey: 'x', onPress: () => p.dismiss(i) })
@@ -184,19 +205,36 @@ export function band(p: BandInput): JSX.Element | null {
           </Text>
           {order.length > 1 && <Text color={muted}>{`${at + 1} of ${order.length}`}</Text>}
         </Box>
-        <Box key="callout-text" flexDirection="column">
-          {title.map((line, n) => (
-            <Text key={`title-${i}-${n}`} color={text} bold>
-              {line}
-            </Text>
-          ))}
-          {body.map((line, n) => (
-            <Text key={`body-${i}-${n}`} color={muted}>
-              {line}
-            </Text>
-          ))}
+        <Box key="callout-main" flexDirection="row" gap={3}>
+          {art}
+          <Box key="callout-text" flexDirection="column" flexShrink={1}>
+            {title.map((line, n) => (
+              <Text key={`title-${i}-${n}`} color={text} bold>
+                {line}
+              </Text>
+            ))}
+            {body.map((line, n) => (
+              <Text key={`body-${i}-${n}`} color={muted}>
+                {line}
+              </Text>
+            ))}
+          </Box>
         </Box>
         {answers}
+        {c.kind !== 'input' && c.kind !== 'secret' && (
+          <Box key="callout-note" flexDirection="row" gap={1}>
+            <Text color={fill} bold>
+              ›
+            </Text>
+            <Input
+              key={`note-${i}-${p.sent}`}
+              placeholder="Type a note. Enter sends it, or press a button to send both"
+              submitLabel="send"
+              onInput={value => p.note(i, value)}
+              onSubmit={value => p.sendNote(i, value)}
+            />
+          </Box>
+        )}
       </Box>
       {others.map(([k, o]) => (
         <Box key={`more-${k}`} flexDirection="row" gap={1} paddingLeft={2}>

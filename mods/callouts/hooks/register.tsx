@@ -19,6 +19,7 @@ const paletteAtom = atom({ plugin: 'callouts', key: 'palette' } as const, DEFAUL
 const lookAtom = atom({ plugin: 'callouts', key: 'look' } as const, 'round' as Look)
 const shownAtom = atom({ plugin: 'callouts', key: 'shown' } as const, '')
 const LOOKS: readonly Look[] = ['round', 'pill', 'flat']
+const sentAtom = atom({ plugin: 'callouts', key: 'sent' } as const, 0)
 const typedAtom = atom({ plugin: 'callouts', key: 'typed' } as const, {})
 
 /**
@@ -26,6 +27,12 @@ const typedAtom = atom({ plugin: 'callouts', key: 'typed' } as const, {})
  * in $.state, the transcript or a message, and dropped once saved or dismissed.
  */
 const secrets = new Map<string, string>()
+/** The note typed beside each item, by item key, until a button or Enter sends it. */
+const notes = new Map<string, string>()
+
+/** `text` with the note typed beside it, if there is one. */
+export const withNote = (text: string, note: string | undefined): string => (note?.trim() ? `${text}\n${note.trim()}` : text)
+
 /** What this turn has marked so far, before its closing reply. */
 let midTurn: Callout[] = []
 const keyOf = (c: Callout): string => `${c.kind}:${c.title}`
@@ -48,6 +55,7 @@ async function loadPalette($: EngineInterface): Promise<void> {
 /** Drop item `c`, and anything typed into it. */
 async function drop($: EngineInterface, c: Callout): Promise<void> {
   secrets.delete(keyOf(c))
+  notes.delete(keyOf(c))
   await update($, typedAtom, typed => Object.fromEntries(Object.entries(typed).filter(([k]) => k !== keyOf(c))))
   await update($, openAtom, list => list.filter(x => keyOf(x) !== keyOf(c)))
 }
@@ -67,7 +75,7 @@ async function saveSecret($: EngineInterface, c: Callout): Promise<void> {
   const before = await $.fs.read(path).then(out => (typeof out === 'string' ? out : ''), () => '')
   await $.fs.write(path, upsertEnv(before, name, value))
   await drop($, c)
-  await $.prompt.submit({ text: `Saved ${name} to ${c.secret.path} (${value.length} characters; the value is not in this chat).` })
+  await $.prompt.submit({ text: `Saved ${name} to ${c.secret.path} (${value.length} characters; the value is not in this chat).`, wait: false })
 }
 
 export const register: Register = on => {
@@ -144,7 +152,7 @@ export const register: Register = on => {
     for (const [i, s] of segments.entries()) {
       // Markdown between the cards keeps the engine's own drawing: tables, code, lists.
       if (s.kind === 'markdown') parts.push(<ui.Box key={`md-${i}`}>{await next({ ...e, props: { ...e.props, text: s.text } })}</ui.Box>)
-      else parts.push(calloutBlock(ui, s.callout, palette, `callout-${i}`))
+      else parts.push(calloutBlock(ui, s.callout, palette, `callout-${i}`, e.surface === 'terminal'))
     }
     return (
       <ui.Box key="callouts-message" flexDirection="column">
@@ -160,9 +168,11 @@ export const register: Register = on => {
     const palette = await read($, paletteAtom)
     const typed = await read($, typedAtom)
     const shown = await read($, shownAtom)
+    const sent = await read($, sentAtom)
     const at = (index: number): Callout | undefined => open[index]
     const mine = band({
       ui,
+      isTerminal: e.surface === 'terminal',
       open,
       palette,
       look: await read($, lookAtom),
@@ -177,14 +187,33 @@ export const register: Register = on => {
       answer: (index, text) => {
         const c = at(index)
         if (!c) return
+        const full = withNote(text, notes.get(keyOf(c)))
+        // `wait: false` lets it into a turn that is running, so it need not finish first.
         void drop($, c)
-          .then(() => $.prompt.submit({ text }))
+          .then(() => $.prompt.submit({ text: full, wait: false }))
           .catch(() => undefined)
       },
       dismiss: index => {
         const c = at(index)
-        if (c) void drop($, c).catch(() => undefined)
+        if (!c) return
+        const note = notes.get(keyOf(c))?.trim()
+        void drop($, c)
+          .then(() => (note ? $.prompt.submit({ text: withNote(`${c.kind === 'review' ? 'Seen' : 'Not now'}: ${c.title}`, note), wait: false }) : undefined))
+          .catch(() => undefined)
       },
+      note: (index, value) => {
+        const c = at(index)
+        if (c) notes.set(keyOf(c), value)
+      },
+      sendNote: (index, value) => {
+        const c = at(index)
+        if (!c || !value.trim()) return
+        notes.delete(keyOf(c))
+        void update($, sentAtom, n => n + 1)
+          .then(() => $.prompt.submit({ text: `About "${c.title}": ${value.trim()}`, wait: false }))
+          .catch(() => undefined)
+      },
+      sent,
       secretInput: (index, value) => {
         const c = at(index)
         if (!c) return

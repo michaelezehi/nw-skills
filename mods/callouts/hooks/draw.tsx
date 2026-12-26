@@ -5,6 +5,7 @@ import type { Elements } from 'claude-code'
 
 import type { Callout, CalloutKind, Palette } from '../types'
 
+import { pictureOf } from './band'
 import { VIOLET, fillOf, neutral } from './palette'
 import { plain } from './parse'
 
@@ -20,11 +21,13 @@ export const LABELS: Record<CalloutKind, string> = {
 }
 
 /** One callout as it sits in the reply. */
-export function calloutBlock(ui: Table, c: Callout, palette: Palette, key: string): JSX.Element {
+export function calloutBlock(ui: Table, c: Callout, palette: Palette, key: string, isTerminal: boolean): JSX.Element {
   const { Box, Text } = ui
   if (c.kind === 'done') {
     return (
-      <Box key={key} flexDirection="column" marginTop={1}>
+      <Box key={key} flexDirection="row" gap={3} marginY={1}>
+        {isTerminal && pictureOf(ui, 'done', palette.accent)}
+        <Box flexDirection="column" flexShrink={1}>
         <Text key={`${key}-label`} color={palette.accent} bold>
           {LABELS.done}
         </Text>
@@ -38,6 +41,7 @@ export function calloutBlock(ui: Table, c: Callout, palette: Palette, key: strin
             {line || ' '}
           </Text>
         ))}
+        </Box>
       </Box>
     )
   }

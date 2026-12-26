@@ -36,6 +36,8 @@ declare module 'claude-code' {
       open: Callout[]
       palette: Palette
       look: Look
+      /** Notes sent from the card so far. */
+      sent: number
       /** The item whose card is open, by item key; '' opens the most urgent one. */
       shown: string
       /** How many characters each SECRET's field holds, by item key; never the characters. */

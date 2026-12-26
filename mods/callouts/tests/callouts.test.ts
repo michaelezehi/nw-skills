@@ -30,6 +30,7 @@ function world(on: On, theme?: string) {
   mock.clock(on, { now: 1000 })
   mock.env(on, { HOME })
   const sent: string[] = []
+  const waits: unknown[] = []
   // The text each engine drawing was asked for, in order.
   const drawn: string[] = []
   const files = new Map<string, string>()
@@ -53,12 +54,13 @@ function world(on: On, theme?: string) {
   })
   on('prompt.submit', ($, e) => {
     sent.push(e.text)
+    waits.push((e as { wait?: boolean }).wait)
     return { text: e.text }
   })
   on('turn.complete', () => ({ text: '' }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   mock.store(on)
-  return { sent, drawn, files, toasts }
+  return { sent, waits, drawn, files, toasts }
 }
 
 const turn = (answer: string) => ({ answer, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' }) as never
@@ -228,6 +230,23 @@ describe('band', () => {
     const drawn = JSON.stringify(await row.drawn())
     expect(drawn).toContain('Approve the copy.')
     expect(drawn).toContain('Header copy.')
+  })
+
+  test('a note goes with the button pressed, on its own with Enter, and into running work', async ($, on) => {
+    const { sent, waits } = world(on)
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    await $.turn.complete(turn('> [!ACTION] Approve the copy.\n\n> [!ACTION] Restart the app.'))
+    const row = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, maxRows: 40 } })
+    expect((await row.find({ key: 'art-action' }))?.type).toBe('Raster')
+    await row.input({ key: 'note-0-0', text: 'who else signs it?', kind: 'submit' } as never)
+    expect(sent).toEqual(['About "Approve the copy.": who else signs it?'])
+    // The item is still there, with an empty field.
+    await row.input({ key: 'note-0-1', text: 'but drop the footer', kind: 'change' } as never)
+    await row.press({ key: 'done-0' })
+    expect(sent[1]).toBe('Done: Approve the copy.\nbut drop the footer')
+    await row.press({ key: 'later-0' })
+    expect(sent.length).toBe(2)
+    expect(waits).toEqual([false, false])
   })
 
   test('/buttons switches the look', async ($, on) => {

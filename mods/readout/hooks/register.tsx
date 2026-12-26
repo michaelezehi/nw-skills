@@ -5,7 +5,7 @@
 import { atom, memberOf, read, update } from 'claude-code'
 import type { Register } from 'claude-code'
 
-import { parseReadouts, plainOf, summaryOf, toneOf } from './parse'
+import { iconOf, parseReadouts, plainOf, summaryOf, toneOf } from './parse'
 
 /** The chip colours, in order; each reads on a dark terminal. */
 export const NEON = ['#5eead4', '#a78bfa', '#f472b6', '#fbbf24', '#60a5fa', '#4ade80', '#fb923c', '#e879f9']
@@ -13,7 +13,7 @@ export const ZINC = { line: '#3f3f46', quiet: '#71717a', chip: '#52525b' }
 const INK = '#0b1417'
 const FG = '#e4e4e7'
 const ERROR = '#f87171'
-const LABEL_MAX = 32
+const LABEL_MAX = 34
 const DASH = '#585858'
 
 const openAtom = atom({ plugin: 'readout', key: 'open' } as const, [] as string[])
@@ -33,7 +33,7 @@ export const register: Register = on => {
         parts.push(<Box key={`md-${i}`}>{await next({ ...e, props: { ...e.props, text: s.text } })}</Box>)
         continue
       }
-      const width = Math.min(LABEL_MAX, Math.max(...s.rows.map(r => r.label.length))) + 2
+      const width = Math.min(LABEL_MAX, Math.max(...s.rows.map(r => r.label.length)) + 2) + 2
       const anyOpen = s.rows.some((_, j) => open.has(`${i}-${j}`))
       const cards: JSX.Element[] = []
       for (const [j, r] of s.rows.entries()) {
@@ -62,7 +62,7 @@ export const register: Register = on => {
               </Box>
               <Box flexShrink={0} width={width}>
                 <Text color={isQuiet ? FG : INK} backgroundColor={isQuiet ? ZINC.line : color} bold wrap="truncate-end">
-                  {` ${r.label} `}
+                  {` ${iconOf(r.label)} ${r.label} `}
                 </Text>
               </Box>
               <Box flexGrow={1} flexShrink={1}>

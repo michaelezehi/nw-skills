@@ -71,3 +71,17 @@ export function summaryOf(text: string): string {
   const first = cut ? plain.slice(0, cut.index + 1) : plain
   return first.length > 110 ? `${first.slice(0, 109).trimEnd()}…` : first
 }
+
+/** Single-cell marks, so a chip's width stays what it counts to. */
+const ICONS: readonly [RegExp, string][] = [
+  [/\b(fail|error|broken|blocked|bug|wrong|risk)/i, '✗'],
+  [/\b(test|check|typecheck|lint|proof|verif|passed|done|fixed)/i, '✓'],
+  [/\b(deploy|ship|live|release|push|staging|production)/i, '▲'],
+  [/\b(next|todo|left|remaining|to sort)/i, '▸'],
+  [/\b(agent|worker|team|people|who)/i, '◉'],
+  [/\b(table|chart|data|number|report)/i, '▦'],
+  [/\b(theme|colour|color|design|style|look|icon)/i, '◐'],
+  [/\b(code|file|commit|branch|repo|storybook)/i, '❯'],
+  [/\b(why|cause|reason|how|note)/i, '✦'],
+]
+export const iconOf = (label: string): string => ICONS.find(([re]) => re.test(label))?.[1] ?? '◆'

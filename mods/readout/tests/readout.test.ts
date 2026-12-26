@@ -53,7 +53,7 @@ describe('draw', () => {
   test('rows draw folded, a dashed line between and no box: chip, one-line summary, the rest hidden until opened', async ($, on) => {
     const { drawn, msg: m } = mount($, on)
     const msg = await m
-    expect((await msg.find({ type: 'Text', text: /^ crush-crm $/ }))?.props.backgroundColor).toBe(NEON[1])
+    expect((await msg.find({ type: 'Text', text: /^ ◆ crush-crm $/ }))?.props.backgroundColor).toBe(NEON[1])
     expect(await msg.find({ key: 'fold-1-1' })).toBeUndefined()
     expect(await msg.find({ type: 'Button', label: /^convex 1\.51 changed the client method types, so src\/lib\/client\.ts needed a fix to match\.$/ })).toBeUndefined()
     expect(await msg.find({ key: 'rule-1-0' })).toBeUndefined()
@@ -80,6 +80,6 @@ describe('draw', () => {
     const msg = await $.ui.mount({ plugin: 'readout', surface: 'terminal', component: 'AssistantMessage', requestId: 'm1', props: { text: reply, isFirstOfReply: true } } as never)
     await msg.press({ key: 'fold-0-0' })
     expect(drawn).toContain('First line. More detail here.')
-    expect((await msg.find({ type: 'Text', text: ' b ' }))?.props.backgroundColor).toBe(ZINC.line)
+    expect((await msg.find({ type: 'Text', text: ' ◆ b ' }))?.props.backgroundColor).toBe(ZINC.line)
   })
 })

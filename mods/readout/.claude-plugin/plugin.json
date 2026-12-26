@@ -1,7 +1,7 @@
 {
   "name": "readout",
-  "version": "0.4.0",
-  "description": "Draws a reply's **label:** lines as folded cards: a coloured chip and one-line summary, a click opens the rest and quiets the others",
+  "version": "0.5.0",
+  "description": "Draws a reply's **label:** lines as folded rows with dashed lines between: a coloured chip with an icon and a one-line summary, a click opens the rest and quiets the others",
   "author": {
     "name": "Michael Ezehi"
   },

@@ -89,6 +89,11 @@
       "name": "roomy",
       "source": "./mods/roomy",
       "description": "Themed tables, bar charts and code panels, and space between the blocks of a reply"
+    },
+    {
+      "name": "canvas",
+      "source": "./mods/canvas",
+      "description": "A pixel scene in the empty space behind the chat, and a pixel welcome screen"
     }
   ]
 }

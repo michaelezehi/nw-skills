@@ -16,6 +16,8 @@ export type Flow = {
   phase: Phase
   isFinished: boolean
   tasks: PlannedTask[]
+  /** When the plan last had news: a report, or an agent starting. */
+  touchedAt?: number
 }
 
 export type AgentStatus = 'running' | 'done' | 'failed'

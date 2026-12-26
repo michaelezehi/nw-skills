@@ -65,6 +65,13 @@ export function fitRows(rows: readonly BoardRow[], room: number): { shown: Board
   return { shown: open.filter(r => keep.has(r)), done: rows.length - open.length, more: open.length - keep.size }
 }
 
+const QUIET_MS = 30 * 60_000
+
+/** Whether the rows are folded: as the person last chose, else once a plan has had no news for half an hour. */
+export function isFoldedAt(f: Flow, chosen: boolean | undefined, isRunning: boolean, at: number): boolean {
+  return chosen ?? (!isRunning && at - (f.touchedAt ?? 0) > QUIET_MS)
+}
+
 export type BoardProps = {
   f: Flow
   rows: BoardRow[]
@@ -99,8 +106,8 @@ export function board(ui: Elements['terminal'], p: BoardProps): JSX.Element {
   const { f, look } = p
   const mood: Mood = f.isFinished ? (p.party !== null ? 'party' : 'rest') : p.isWorking ? 'walk' : 'idle'
   const count = f.total && !f.isFinished ? `${f.done} / ${f.total} ${look.s.doneWord} · ${p.percent}` : p.label
-  // A step with a detail line takes two rows, so the room is counted for that.
-  const { shown, done, more } = p.isFolded || f.isFinished ? { shown: [], done: 0, more: 0 } : fitRows(p.rows, Math.min(7, Math.max(2, p.maxRows - 10)))
+  // A step takes two rows, its dashed line included.
+  const { shown, done, more } = p.isFolded || f.isFinished ? { shown: [], done: 0, more: 0 } : fitRows(p.rows, Math.min(6, Math.max(2, Math.floor((p.maxRows - 8) / 2))))
   const [before, glow, rest] = p.isMoving ? shimmer(f.title, p.frame) : [f.title, '', '']
   const canFold = !f.isFinished && p.rows.length > 0
 
@@ -111,26 +118,35 @@ export function board(ui: Elements['terminal'], p: BoardProps): JSX.Element {
   )
 
   const right = (r: BoardRow): JSX.Element => {
-    if (r.status === 'running') return pill(look.s.isRunning ?? 'running', '#87ffd7', '#005f5f')
+    if (r.status === 'running') return pill(look.s.isRunning ?? 'running', '#000000', MINT)
     if (r.status === 'failed') return pill(look.s.failed ?? 'error', '#000000', RED)
-    if (r.status === 'next') return <Text color={CYAN}>{look.s.next}</Text>
-    return <Text color={FAINT}>{r.after.length ? `${look.s.after} ${r.after.join(', ')}` : look.s.queued}</Text>
+    if (r.status === 'next') return pill(look.s.next ?? 'up next', '#000000', CYAN)
+    return <Text color={MUTED}>{r.after.length ? `${look.s.after} ${r.after.join(', ')}` : look.s.queued}</Text>
   }
 
-  const row = (r: BoardRow): JSX.Element => {
+  const dash = (key: string): JSX.Element => (
+    <Box key={key} height={1} overflow="hidden">
+      <Text color="#444444" wrap="truncate">
+        {'╌ '.repeat(200)}
+      </Text>
+    </Box>
+  )
+
+  const row = (r: BoardRow, at: number): JSX.Element => {
     const isLive = r.status === 'running'
     const run = r.run
     const tier = run ? look.tierOf(run.type) : 'other'
     const tint = rgbOf(look.colorOf(tier === 'other' ? 'medium' : tier))
-    const glyph = isLive ? spinner(p.isMoving ? p.frame : 0) : r.status === 'failed' ? '✗' : r.status === 'next' ? '▸' : '○'
-    const color = isLive ? MINT : r.status === 'failed' ? RED : r.status === 'next' ? CYAN : FAINT
+    const color = isLive ? MINT : r.status === 'failed' ? RED : r.status === 'next' ? CYAN : '#444444'
+    // The chip says which step; a running one spins instead, as its number is no longer news.
+    const mark = isLive && p.isMoving ? spinner(p.frame) : r.status === 'failed' ? '✗' : r.n === null ? '•' : String(r.n)
     return (
       <Box key={r.key} flexDirection="column">
-        <Box flexDirection="row" gap={1}>
-          <Text color={color}>{glyph}</Text>
+        {at > 0 && dash(`${r.key}-dash`)}
+        <Box flexDirection="row" gap={2}>
+          {pill(mark, r.status === 'queued' ? FG : '#000000', color)}
           <Box flexGrow={1} flexShrink={1}>
-            <Text color={isLive || r.status === 'next' ? FG : MUTED} bold={isLive} wrap="truncate-end">
-              {r.n === null ? '' : `${r.n}. `}
+            <Text color={isLive || r.status === 'next' ? FG : '#a8a8a8'} bold={isLive || r.status === 'next'} wrap="truncate-end">
               {r.title}
             </Text>
           </Box>
@@ -154,8 +170,8 @@ export function board(ui: Elements['terminal'], p: BoardProps): JSX.Element {
   }
 
   return (
-    <Box key="savvy-board" flexDirection="column" marginTop={1}>
-      <Box flexDirection="row" gap={1}>
+    <Box key="savvy-board" flexDirection="column" marginY={1}>
+      <Box flexDirection="row" gap={2}>
         <Raster key="savvy-mini" columns={6} rows={1} cells={miniCrabCells(p.frame, mood, rgbOf(look.done))} />
         <Box flexGrow={1} flexShrink={1}>
           <Button key="savvy-fold" label={f.title} plain onPress={p.toggle}>
@@ -174,9 +190,14 @@ export function board(ui: Elements['terminal'], p: BoardProps): JSX.Element {
       <Raster key="savvy-bar" columns={Math.max(10, p.columns)} rows={1} cells={gradientBar(Math.max(10, p.columns), p.ratio, { frame: p.frame, isMoving: p.isMoving && !f.isFinished, party: p.party })} />
       {(shown.length > 0 || done > 0) && (
         <Box key="savvy-rows" flexDirection="column" marginTop={1}>
-          {done > 0 && <Text color={MINT}>{`✓ ${done} ${look.s.doneWord}`}</Text>}
-          {shown.map(row)}
-          {more > 0 && <Text color={FAINT}>{`  +${more} ${look.s.queued}`}</Text>}
+          {done > 0 && (
+            <Box flexDirection="row" gap={2}>
+              {pill('✓', '#000000', MINT)}
+              <Text color={MINT}>{`${done} ${look.s.doneWord}`}</Text>
+            </Box>
+          )}
+          {shown.map((r, i) => row(r, i + (done > 0 ? 1 : 0)))}
+          {more > 0 && <Text color={MUTED}>{`     +${more} ${look.s.queued}`}</Text>}
         </Box>
       )}
     </Box>

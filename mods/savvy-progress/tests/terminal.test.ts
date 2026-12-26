@@ -3,7 +3,7 @@ import type { AgentSpawnInput, On, RenderPropsOf } from 'claude-code'
 
 import type { AgentRun, Flow } from '../types'
 import { FRAME_MS, isMoving } from '../hooks/motion'
-import { fitRows, rowsOf } from '../hooks/board'
+import { fitRows, isFoldedAt, rowsOf } from '../hooks/board'
 import { gradientBar, lineCells, shimmer } from '../hooks/swag'
 import { cardCrabCells, miniCrabCells } from '../hooks/terminal'
 
@@ -220,6 +220,16 @@ describe('board', () => {
     const { shown, more } = fitRows(rows, 2)
     expect(shown.map(r => r.title)).toEqual(['Research', 'Build'])
     expect(more).toBe(2)
+  })
+
+  test('a plan with no news for half an hour folds, unless an agent runs or the person chose', () => {
+    const f = flowOf({ touchedAt: 0 })
+    const later = 31 * 60_000
+    expect(isFoldedAt(f, undefined, false, 60_000)).toBe(false)
+    expect(isFoldedAt(f, undefined, false, later)).toBe(true)
+    expect(isFoldedAt(f, undefined, true, later)).toBe(false)
+    expect(isFoldedAt(f, false, false, later)).toBe(false)
+    expect(isFoldedAt(f, true, true, 0)).toBe(true)
   })
 
   test('the board draws its rows, and a click on the title folds them', async ($, on) => {

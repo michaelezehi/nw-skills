@@ -11,7 +11,7 @@ import { H, agentSvg, compactSvg, headerHeight, headerSvg, plannedSvg, rowSvg } 
 import { costOf, windowOf } from './pricing'
 import { filesUnder, keepFilesShut, noteFiles } from './files'
 import { NOW_ROWS, isMainBusy, mainCallDone, mainCallStart, mainTurnDone, nowOver, registerNow } from './now'
-import { board, rowsOf } from './board'
+import { board, isFoldedAt, rowsOf } from './board'
 import { paneRows, terminalPane } from './terminal'
 import type { Look } from './terminal'
 
@@ -475,7 +475,9 @@ export const register: Register = (on, options) => {
       const at = await $.clock.now()
       await update($, agents, list => list.filter(a => a.status === 'running' && !isStale(a, at)))
     }
-    const next = await update($, flow, p => merge(p, input))
+    const told = await $.clock.now()
+    const next = await update($, flow, p => ({ ...merge(p, input), touchedAt: told }))
+    if (isNewFlow(prev, input)) await update($, panel, p => ({ ...p, isBoardFolded: undefined }))
     if (next?.isFinished && !prev?.isFinished) {
       finishedAt = await $.clock.now()
       await update($, now, () => finishedAt)
@@ -543,6 +545,7 @@ export const register: Register = (on, options) => {
       return [...list.filter(a => a.id !== run.id), run].slice(-200)
     })
     await update($, now, () => at)
+    await update($, flow, p => (p ? { ...p, touchedAt: at } : p))
     kick()
     // The pane opens itself for agents and nothing else: once a flow, so one the person closed
     // stays closed. The plan and the main thread's own work are on the board above the prompt.
@@ -866,6 +869,7 @@ export const register: Register = (on, options) => {
 
     if (e.surface === 'terminal') {
       const isBusy = await isMainBusy($)
+      const isFolded = isFoldedAt(f, (await read($, panel)).isBoardFolded, isWorking, await $.clock.now())
       return board($.ui.resolve(e), {
         f,
         rows: rowsOf(f, list, isBusy),
@@ -879,8 +883,8 @@ export const register: Register = (on, options) => {
         at,
         columns: e.props.bodyColumns,
         maxRows: e.props.maxRows,
-        isFolded: (await read($, panel)).isBoardFolded === true,
-        toggle: () => void update($, panel, prev => ({ ...prev, isBoardFolded: !prev.isBoardFolded })).catch(() => undefined),
+        isFolded,
+        toggle: () => void update($, panel, prev => ({ ...prev, isBoardFolded: !isFolded })).catch(() => undefined),
         crewButton,
         dismiss,
         look: look(),

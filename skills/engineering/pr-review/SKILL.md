@@ -123,13 +123,14 @@ Run every check locally inside the worktree for every package or module the PR t
 - Read the CI workflow files and the task runner (`Makefile`, `package.json` scripts, `justfile`, pre-commit config) and run each step they define: format, typecheck or validate, lint, security scan, tests.
 - Use the toolchain versions the repo pins (`required_version`, `.nvmrc`, `.tool-versions`, `packageManager`, the CI workflow's `*_version` inputs). When the local version differs, install the pinned one with the version manager (`tfenv`, `fnm`/`nvm`, `uv`, `asdf`) or the release binary into the scratchpad with its checksum checked. Never run on a different version, and never cite CI instead.
 - Reproduce state or deploy claims locally too: a throwaway config with local state on the pinned version (for example `terraform_data` to show an address change plans a destroy).
+- **Run the live path, never only the mock.** When the PR changes a call to an external system (a CRM, a payment provider, a database, a third-party API), run that call against the project's sandbox or test environment: the repo's opt-in live or integration test, or the app pointed at the sandbox. A mocked unit test does not prove the remote accepts the request. Check the host is a sandbox first, and never run it against production. If the credentials are missing, ask the user to put them in the git-ignored env file, never in the chat, and hold the report until the run is done. Skip this only when the PR changes config, docs or copy alone.
 - Before a finding carries a `suggestion`, apply it to a scratch copy and run the same checks on it.
 
 Report failing tests by name. CI and build failures are the author's to fix: list them, never debug them.
 
 ### 3c. Run the app
 
-Start the app or service from the worktree using the project's dev command. When a backend needs credentials or external services that are unavailable locally, stub API calls with a local stub script or Playwright `route.fulfill()`.
+Start the app or service from the worktree using the project's dev command. Stub only the external services the PR does not change, with a local stub script or Playwright `route.fulfill()`. A service the PR does change runs live against its sandbox (3b).
 
 - For web or UI projects, exercise each checklist item and each suspected issue in a browser at desktop (~1200px) and mobile (~320px) widths: default state, error on submit, fixing the error, back/continue (returning user), and any edge value the change touches (`0`, min, max, new limits).
 - For API, CLI, or library projects, exercise the real endpoints, commands, or public entry points with the same states and edge values.

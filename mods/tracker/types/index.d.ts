@@ -25,12 +25,10 @@ export type Tracker = {
 declare module 'claude-code' {
   interface PluginState {
     tracker: {
-      /** Step indexes whose open state the person flipped, per fence. */
+      /** What the person flipped, per message: steps, and older cards they opened (card.tsx `flipOf`). */
       flipped: number[]
       /** The newest tracker fence's source: every other one folds to a line. */
       latest: string
-      /** Older cards the person opened, one value per fence. */
-      isOpen: boolean
     }
   }
 }

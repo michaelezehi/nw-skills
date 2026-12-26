@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { gradient, lastFence, openByDefault, parseTracker, progressOf, splitRight } from '../hooks/parse'
+import { badgeTone, gradient, lastFence, openByDefault, parseTracker, progressOf, splitFences, splitRight } from '../hooks/parse'
 
 const FENCE = [
   '● **Avatar Polish · 24 Colours & Ink Text**                    3 / 3 done · 100%',
@@ -51,6 +51,31 @@ describe('tracker parse', () => {
     expect(await (await mount('new', '● Newer\n● 1. Ship it [ok]')).find({ key: 'tracker-card' })).toBeDefined()
     await old.press({ key: 'tracker-open' })
     expect(await old.find({ key: 'tracker-card' })).toBeDefined()
+  })
+
+  test('reads steps with no dot after the number, as replies often write them', () => {
+    const t = parseTracker('◐ Guided create · 7 / 10 done · 70%\n1,039 tests passed\n● 1 Build steps 1 to 6 [done]\n○ 4 Live run [blocked]')!
+    expect(t.steps.map(s => [s.n, s.title, s.badge])).toEqual([[1, 'Build steps 1 to 6', 'done'], [4, 'Live run', 'blocked']])
+    expect(badgeTone('blocked')).toBe('bad')
+    expect(badgeTone('needs you')).toBe('wait')
+    expect(badgeTone('4/4 · 0 errs ✓')).toBe('none')
+  })
+
+  test('takes its fence out of a reply before a mod beneath can draw it as code', async ($, on) => {
+    const asked: string[] = []
+    on('ui.render', { component: 'AssistantMessage' }, ($, e) => {
+      asked.push(e.props.text)
+      const { Text } = $.ui.resolve(e)
+      return Text({ children: [e.props.text] })
+    })
+    const text = `Before.\n\n\`\`\`tracker\n${FENCE}\n\`\`\`\n\nAfter.`
+    expect(splitFences(text).map(p => p.kind)).toEqual(['markdown', 'tracker', 'markdown'])
+    const msg = await $.ui.mount({ plugin: 'tracker', surface: 'terminal', component: 'AssistantMessage', requestId: 'm', props: { text, isFirstOfReply: true } } as never)
+    expect(asked).toEqual(['Before.', 'After.'])
+    expect(await msg.find({ key: 'tracker-card' })).toBeDefined()
+    expect(JSON.stringify(await msg.drawn())).toContain('Committed (deb5ce4)')
+    await msg.press({ key: 'fold-2' })
+    expect(JSON.stringify(await msg.drawn())).not.toContain('Committed (deb5ce4)')
   })
 
   test('refuses text with no steps', () => {

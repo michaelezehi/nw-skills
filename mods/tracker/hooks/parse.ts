@@ -14,7 +14,8 @@ import type { Status, Step, Tracker } from '../types'
 
 const DOTS: Record<string, Status> = { '●': 'done', '◐': 'active', '○': 'queued' }
 const HEAD = /^\s*([●◐○])?\s*(.+)$/
-const STEP = /^\s*([●◐○])\s*(\d+)[.)]\s+(.+)$/
+// The dot after a step's number is often left out.
+const STEP = /^\s*([●◐○])\s*(\d+)[.)]?\s+(.+)$/
 const BAR = /^\s*[█░▓▒■□\s]+$/
 const COUNT = /(\d+)\s*\/\s*(\d+)\s*done(?:\s*·\s*(\d+)\s*%)?/i
 
@@ -65,6 +66,35 @@ export function parseTracker(source: string): Tracker | null {
 export function lastFence(text: string): string | null {
   const all = [...text.replace(/\r/g, '').matchAll(/^```tracker[^\n]*\n([\s\S]*?)^```\s*$/gm)]
   return all.at(-1)?.[1]?.trim() ?? null
+}
+
+export type Part = { kind: 'markdown'; text: string } | { kind: 'tracker'; tracker: Tracker; source: string }
+
+/** A reply as its tracker cards and the markdown around them; a fence that reads as none stays text. */
+export function splitFences(text: string): Part[] {
+  const out: Part[] = []
+  const clean = text.replace(/\r/g, '')
+  let at = 0
+  const prose = (part: string): void => {
+    const md = part.replace(/^\n+|\s+$/g, '')
+    if (md) out.push({ kind: 'markdown', text: md })
+  }
+  for (const m of clean.matchAll(/^```tracker[^\n]*\n([\s\S]*?)^```[ \t]*$/gm)) {
+    const source = (m[1] ?? '').trim()
+    const tracker = parseTracker(source)
+    if (!tracker) continue
+    prose(clean.slice(at, m.index))
+    out.push({ kind: 'tracker', tracker, source })
+    at = m.index + m[0].length
+  }
+  prose(clean.slice(at))
+  return out
+}
+
+/** What a badge asks for: a stop reads red, something waiting on a person yellow. */
+export function badgeTone(badge: string): 'bad' | 'wait' | 'none' {
+  if (/\b(blocked|fail(ed|s)?|error|broken)\b/i.test(badge) && !/\b0 (fail|err)/i.test(badge)) return 'bad'
+  return /\bneeds (you|review|input)\b/i.test(badge) ? 'wait' : 'none'
 }
 
 /** Done and total from the header's `X / N done`, or counted from the steps. */

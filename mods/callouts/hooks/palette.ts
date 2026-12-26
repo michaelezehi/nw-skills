@@ -20,6 +20,8 @@ export const INK = '#000000'
 /** The card's own fill and its quiet lines: exact greys, which every colour depth keeps grey. */
 export const CARD = '#1c1c1c'
 export const LINE = '#585858'
+/** Behind a field, so it reads as a place to type. */
+export const FIELD = '#303030'
 
 /** A near-grey colour as the exact grey beside it, so 256 colours cannot tint it. */
 export function neutral(hex: string): string {

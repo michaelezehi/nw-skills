@@ -17,11 +17,11 @@ function base64(bytes: Uint8Array): string {
 
 export type Picture = { columns: number; rows: number; cells: string }
 
-/** `#` is the main colour, `o` its shade, `w` white; anything else is empty. */
+/** `#` is the main colour, `o` its shade, `w` white, `g` a grey pole; anything else is empty. */
 export function picture(art: readonly string[], main: string): Picture {
   const rgb = parseInt(main.slice(1), 16)
   const shade = ((((rgb >> 16) & 255) * 0.6) << 16) | ((((rgb >> 8) & 255) * 0.6) << 8) | ((rgb & 255) * 0.6)
-  const color = (ch: string | undefined): number => (ch === '#' ? rgb : ch === 'o' ? shade : ch === 'w' ? 0xffffff : CLEAR)
+  const color = (ch: string | undefined): number => (ch === '#' ? rgb : ch === 'o' ? shade : ch === 'w' ? 0xffffff : ch === 'g' ? 0xb0b0b0 : CLEAR)
   const columns = Math.max(...art.map(r => r.length))
   const rows = Math.ceil(art.length / 2)
   const words = new Uint32Array(columns * rows * 3)
@@ -37,7 +37,7 @@ export function picture(art: readonly string[], main: string): Picture {
 }
 
 export const ART: Readonly<Record<CalloutKind, readonly string[]>> = {
-  action: ['o#####..', 'o#w####.', 'o#######', 'o######.', 'o#####..', 'o.......', 'o.......', 'o.......'],
+  action: ['w.......', 'g###....', 'g#####..', 'g#######', 'g#####..', 'g###....', 'g.......', 'g.......'],
   ask: ['.#####..', '##...##.', '.....##.', '....##..', '...##...', '...##...', '........', '...##...'],
   input: ['......#.', '.....#w#', '....###.', '...###..', '..###...', '.o##....', '.oo.....', '........'],
   secret: ['.###....', '#w..#...', '#...####', '#...#.#.', '.###..#.', '........', '........', '........'],

@@ -8,7 +8,7 @@ import type { Callout, CalloutKind, Look, Palette } from '../types'
 import { ART, picture } from './art'
 import { button } from './button'
 import type { Table } from './button'
-import { CARD, INK, LINE, fillOf, neutral } from './palette'
+import { CARD, FIELD, INK, LINE, fillOf, neutral } from './palette'
 import { plain } from './parse'
 
 export type BandInput = {
@@ -110,14 +110,16 @@ export function band(p: BandInput): JSX.Element | null {
   const inner = Math.max(20, p.columns - 6)
   // The picture stands left of the words, so they wrap in what is left beside it.
   const hasArt = p.isTerminal && p.columns >= 60 && p.maxRows >= 16
-  const words = hasArt ? inner - 11 : inner
+  const beside = hasArt ? inner - 11 : inner
+  // A round button keeps a column at its left for the focus mark; the words step in to match.
+  const words = beside - 1
   const title = wrapText(plain(c.title), words)
   const body = c.body.flatMap(line => wrapText(plain(line), words))
   const options = c.kind === 'ask' ? orderOptions(c) : []
 
   // Rows the roomy card needs; without them the buttons go flat and the padding goes.
-  const optionRows = options.reduce((n, o) => n + wrapText(plain(o.text), inner - 9).length + 2 + (o.isPick ? 1 : 0), 0)
-  const need = 8 + title.length + (body.length ? body.length + 1 : 0) + optionRows + 4 + (hasArt ? Math.max(0, 4 - title.length - body.length) : 0) + others.length
+  const optionRows = options.reduce((n, o) => n + wrapText(plain(o.text), beside - 9).length + 2 + (o.isPick ? 1 : 0), 0)
+  const need = 8 + title.length + (body.length ? body.length + 1 : 0) + optionRows + 4 + (others.length ? 2 : 0) + (hasArt ? Math.max(0, 4 - title.length - body.length) : 0) + others.length * 2
   const isTight = need > p.maxRows
   const art = hasArt && !isTight ? pictureOf(p.ui, c.kind, fill) : null
   const look: Look = isTight && p.look === 'round' ? 'flat' : p.look
@@ -145,12 +147,12 @@ export function band(p: BandInput): JSX.Element | null {
             {button(p.ui, {
               key: `opt-btn-${i}-${n}`,
               label: plain(o.text),
-              lines: wrapText(plain(o.text), inner - 9),
+              lines: wrapText(plain(o.text), beside - 9),
               look,
               ...(o.isPick ? { fill, badge: PICK } : {}),
               hotkey: String.fromCharCode(97 + n),
               isFirst: n === 0,
-              ...(look === 'round' ? { width: inner - 1 } : {}),
+              ...(look === 'round' ? { width: beside - 1 } : {}),
               onPress: () => p.answer(i, o.text),
             })}
           </Box>
@@ -207,50 +209,65 @@ export function band(p: BandInput): JSX.Element | null {
         </Box>
         <Box key="callout-main" flexDirection="row" gap={3}>
           {art}
-          <Box key="callout-text" flexDirection="column" flexShrink={1}>
-            {title.map((line, n) => (
-              <Text key={`title-${i}-${n}`} color={text} bold>
-                {line}
-              </Text>
-            ))}
-            {body.map((line, n) => (
-              <Text key={`body-${i}-${n}`} color={muted}>
-                {line}
-              </Text>
-            ))}
+          <Box key="callout-body" flexDirection="column" flexGrow={1} flexShrink={1} rowGap={isTight ? 0 : 1}>
+            <Box key="callout-text" flexDirection="column" paddingLeft={1}>
+              {title.map((line, n) => (
+                <Text key={`title-${i}-${n}`} color={text} bold>
+                  {line}
+                </Text>
+              ))}
+              {body.map((line, n) => (
+                <Text key={`body-${i}-${n}`} color={muted}>
+                  {line}
+                </Text>
+              ))}
+            </Box>
+            {answers}
+            {c.kind !== 'input' && c.kind !== 'secret' && (
+              <Box key="callout-note" flexDirection="row" paddingLeft={1}>
+                <Box flexDirection="row" gap={1} flexGrow={1} paddingX={1} backgroundColor={FIELD}>
+                  <Text color={fill} bold>
+                    ✎
+                  </Text>
+                  <Input
+                    key={`note-${i}-${p.sent}`}
+                    placeholder="Add a note. Enter sends it alone"
+                    submitLabel="send"
+                    onInput={value => p.note(i, value)}
+                    onSubmit={value => p.sendNote(i, value)}
+                  />
+                </Box>
+              </Box>
+            )}
           </Box>
         </Box>
-        {answers}
-        {c.kind !== 'input' && c.kind !== 'secret' && (
-          <Box key="callout-note" flexDirection="row" gap={1}>
-            <Text color={fill} bold>
-              ›
-            </Text>
-            <Input
-              key={`note-${i}-${p.sent}`}
-              placeholder="Type a note. Enter sends it, or press a button to send both"
-              submitLabel="send"
-              onInput={value => p.note(i, value)}
-              onSubmit={value => p.sendNote(i, value)}
-            />
+        {others.length > 0 && (
+          <Box key="callout-queue" flexDirection="column">
+            {others.map(([k, o]) => (
+              <Box key={`more-${k}`} flexDirection="column">
+                <Box height={1} overflow="hidden">
+                  <Text color={LINE} wrap="truncate">
+                    {'╌ '.repeat(200)}
+                  </Text>
+                </Box>
+                <Box flexDirection="row" gap={2}>
+                  <Text color={INK} backgroundColor={fillOf(o.kind, p.palette)} bold>
+                    {` ${HEADS[o.kind].charAt(0)} `}
+                  </Text>
+                  <Box flexGrow={1} flexShrink={1}>
+                    <Button key={`show-${k}`} label={plain(o.title)} plain onPress={() => p.show(k)}>
+                      <Text color={text} wrap="truncate-end">
+                        {plain(o.title)}
+                      </Text>
+                    </Button>
+                  </Box>
+                  <Text color={muted}>open ▸</Text>
+                </Box>
+              </Box>
+            ))}
           </Box>
         )}
       </Box>
-      {others.map(([k, o]) => (
-        <Box key={`more-${k}`} flexDirection="row" gap={1} paddingLeft={2}>
-          <Text color={fillOf(o.kind, p.palette)} bold>
-            {HEADS[o.kind].charAt(0)}
-          </Text>
-          <Box flexGrow={1} flexShrink={1}>
-            <Button key={`show-${k}`} label={plain(o.title)} plain onPress={() => p.show(k)}>
-              <Text color={text} wrap="truncate-end">
-                {plain(o.title)}
-              </Text>
-            </Button>
-          </Box>
-          <Text color={LINE}>▸</Text>
-        </Box>
-      ))}
     </Box>
   )
 }

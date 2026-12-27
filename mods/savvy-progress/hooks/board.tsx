@@ -89,26 +89,31 @@ export type BoardProps = {
   isFolded: boolean
   toggle: () => void
   crewButton: JSX.Element
+  /** Opens the agents panel, or closes it: the title, the count and the bar all do. */
+  togglePanel: () => void
   dismiss: JSX.Element
   look: Look
 }
 
+/** The click layer over the bar; `register` hears it. */
+export const BAR_PAD = 'savvy-bar-pad'
+
 const FG = '#eeeeee'
 const MUTED = '#8a8a8a'
-const FAINT = '#585858'
 const MINT = '#5fd7af'
 const CYAN = '#5fd7ff'
 const RED = '#ff8787'
 const STEP_W = 10
 
 export function board(ui: Elements['terminal'], p: BoardProps): JSX.Element {
-  const { Box, Text, Raster, Button } = ui
+  const { Box, Text, Raster, Button, Client } = ui
   const { f, look } = p
   const mood: Mood = f.isFinished ? (p.party !== null ? 'party' : 'rest') : p.isWorking ? 'walk' : 'idle'
   const count = f.total && !f.isFinished ? `${f.done} / ${f.total} ${look.s.doneWord} · ${p.percent}` : p.label
   // A step takes two rows, its dashed line included.
   const { shown, done, more } = p.isFolded || f.isFinished ? { shown: [], done: 0, more: 0 } : fitRows(p.rows, Math.min(6, Math.max(2, Math.floor((p.maxRows - 8) / 2))))
   const [before, glow, rest] = p.isMoving ? shimmer(f.title, p.frame) : [f.title, '', '']
+  const width = Math.max(10, p.columns)
   const canFold = !f.isFinished && p.rows.length > 0
 
   const pill = (text: string, fg: string, bg: string): JSX.Element => (
@@ -174,20 +179,35 @@ export function board(ui: Elements['terminal'], p: BoardProps): JSX.Element {
       <Box flexDirection="row" gap={2}>
         <Raster key="savvy-mini" columns={6} rows={1} cells={miniCrabCells(p.frame, mood, rgbOf(look.done))} />
         <Box flexGrow={1} flexShrink={1}>
-          <Button key="savvy-fold" label={f.title} plain onPress={p.toggle}>
+          <Button key="savvy-open" label={f.title} plain onPress={p.togglePanel}>
             <Text color={FG} bold wrap="truncate-end">
               {before}
               <Text color={CYAN}>{glow}</Text>
               {rest}
             </Text>
-            {canFold && <Text color={FAINT}>{p.isFolded ? ' ▸' : ' ▾'}</Text>}
           </Button>
         </Box>
-        <Box flexShrink={0}>{pill(count, f.isFinished ? '#000000' : FG, f.isFinished ? MINT : '#303030')}</Box>
+        {canFold && (
+          <Box flexShrink={0}>
+            <Button key="savvy-fold" label={p.isFolded ? 'show the steps' : 'hide the steps'} plain onPress={p.toggle}>
+              <Text color={MUTED}>{p.isFolded ? ' ▸ ' : ' ▾ '}</Text>
+            </Button>
+          </Box>
+        )}
+        <Box flexShrink={0}>
+          <Button key="savvy-count" label={count} plain onPress={p.togglePanel}>
+            {pill(count, f.isFinished ? '#000000' : FG, f.isFinished ? MINT : '#303030')}
+          </Button>
+        </Box>
         {p.crewButton}
         {p.dismiss}
       </Box>
-      <Raster key="savvy-bar" columns={Math.max(10, p.columns)} rows={1} cells={gradientBar(Math.max(10, p.columns), p.ratio, { frame: p.frame, isMoving: p.isMoving && !f.isFinished, party: p.party })} />
+      <Box width={width} height={1}>
+        <Raster key="savvy-bar" columns={width} rows={1} cells={gradientBar(width, p.ratio, { frame: p.frame, isMoving: p.isMoving && !f.isFinished, party: p.party })} />
+        <Box position="absolute" left={0} top={0} width={width} height={1}>
+          <Client key={BAR_PAD} module="./bar-pad.tsx" props={null} width={width} height={1} />
+        </Box>
+      </Box>
       {(shown.length > 0 || done > 0) && (
         <Box key="savvy-rows" flexDirection="column" marginTop={1}>
           {done > 0 && (

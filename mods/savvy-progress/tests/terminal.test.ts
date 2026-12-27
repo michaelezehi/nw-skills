@@ -232,7 +232,7 @@ describe('board', () => {
     expect(isFoldedAt(f, true, true, 0)).toBe(true)
   })
 
-  test('the board draws its rows, and a click on the title folds them', async ($, on) => {
+  test('the board draws its rows, and a click on the arrow folds them', async ($, on) => {
     mock.clock(on)
     on('ui.open', () => ({ value: { isPlaced: true } }))
     on('ui.panes', panes(true))
@@ -243,6 +243,31 @@ describe('board', () => {
     await row.press({ key: 'savvy-fold' })
     expect(await row.find({ key: 'row-2' })).toBeUndefined()
     expect(await row.find({ key: 'savvy-bar' })).toBeDefined()
+  })
+})
+
+describe('the progress line opens the panel', () => {
+  test('a click on the title, the count or the bar opens a shut panel and shuts an open one', async ($, on) => {
+    mock.clock(on)
+    let isOpen = false
+    on('ui.open', () => {
+      isOpen = true
+      return { value: { isPlaced: true } }
+    })
+    on('ui.close', () => {
+      isOpen = false
+      return { value: undefined } as never
+    })
+    on('ui.panes', () => ({ value: isOpen ? [{ id: 'savvy-agents', title: 'Agents', isPlaced: true }] : [] }) as never)
+    await $.tool.call(plan as never)
+    const row = await $.ui.mount({ plugin: 'savvy-progress', surface: 'terminal', component: 'AbovePrompt', props: { ...band, maxRows: 30 } })
+    const was = isOpen
+    await row.press({ key: 'savvy-open' })
+    expect(isOpen).toBe(!was)
+    await row.press({ key: 'savvy-count' })
+    expect(isOpen).toBe(was)
+    await (row as unknown as { pointer: (e: object) => Promise<void> }).pointer({ type: 'down', x: 20, y: 0, button: 'left' })
+    expect(isOpen).toBe(!was)
   })
 })
 

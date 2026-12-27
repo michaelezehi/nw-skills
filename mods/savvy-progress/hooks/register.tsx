@@ -11,7 +11,7 @@ import { H, agentSvg, compactSvg, headerHeight, headerSvg, plannedSvg, rowSvg } 
 import { costOf, windowOf } from './pricing'
 import { filesRows, filesUnder, keepFilesShut, noteFiles } from './files'
 import { NOW_ROWS, isMainBusy, mainCallDone, mainCallStart, mainTurnDone, nowOver, registerNow } from './now'
-import { board, isFoldedAt, rowsOf } from './board'
+import { BAR_PAD, board, isFoldedAt, rowsOf } from './board'
 import { paneRows, terminalPane } from './terminal'
 import type { Look } from './terminal'
 import { registerScene, sceneCall, sceneTrouble, sceneUnder, startScene } from './scene'
@@ -481,6 +481,11 @@ export const register: Register = (on, options) => {
   registerNow(on)
   registerScene(on)
 
+  on('ui.message', { element: BAR_PAD }, async ($, e, next) => {
+    await togglePane($)
+    return next(e)
+  })
+
   on('command.run', { command: 'agents-info' }, async $ => {
     const isOpen = await togglePane($)
     return { text: isOpen ? tr().opened : tr().closed }
@@ -907,6 +912,7 @@ export const register: Register = (on, options) => {
         isFolded,
         toggle: () => void update($, panel, prev => ({ ...prev, isBoardFolded: !isFolded })).catch(() => undefined),
         crewButton,
+        togglePanel: () => void togglePane($).catch(() => undefined),
         dismiss,
         look: look(),
       })

@@ -7,7 +7,7 @@ import type { SwarmEvent } from '../types'
 import { DEMO } from './demo'
 import { addEvent, addSaid, beesAt, cellsOf, lit, pageOf, queenAt } from './events'
 import type { Queued } from './events'
-import { drawHive, layout } from './hive'
+import { SMALLEST, canvasFor, drawHive, layout } from './hive'
 import { groupView, pageView } from './page'
 
 const eventsAtom = atom({ plugin: 'swarm', key: 'events' } as const, [] as SwarmEvent[])
@@ -355,10 +355,21 @@ export const register: Register = on => {
     if (timer === null && (isBusy || isPlaying)) $.clock.after(0, () => void wake($).catch(() => undefined))
 
     const columns = Math.max(30, Math.min(200, e.props.bodyColumns))
-    const LISTED = 4
-    const helpRows = Math.ceil(HELP.reduce((n, [k, v]) => n + k.length + v.length + 6, 0) / Math.max(20, columns - 4)) + 1
-    const chrome = 9 + helpRows + (files.length ? Math.min(LISTED, files.length) + 2 : 0)
-    const rows = Math.max(14, Math.min(60, e.props.scroll.bodyRows - chrome))
+    const isShort = e.props.scroll.bodyRows < 34
+    const help_ = isShort ? HELP.slice(0, 4) : HELP
+    const helpRows = Math.ceil(help_.reduce((n, [k, v]) => n + k.length + v.length + 6, 0) / Math.max(20, columns - 4)) + 1
+    const spare = e.props.scroll.bodyRows - (isShort ? 6 : 8) - helpRows
+    // A wide window puts the files beside the hive; a narrow one puts them under it.
+    const SIDE = 36
+    const beside = canvasFor(Math.max(30, columns - SIDE), Math.max(10, spare), cells.length)
+    const isBeside = files.length > 0 && columns - beside.columns >= SIDE
+    const under = (n: number): { columns: number; rows: number } => canvasFor(columns, Math.max(10, spare - (n ? n + 2 : 0)), cells.length)
+    const isDrawn = (c: { columns: number; rows: number }): boolean => layout(c.columns, c.rows, cells.length).r >= SMALLEST
+    // Short of rows, the picture comes before the files: each agent's page lists its own.
+    const below = Math.min(files.length, isShort ? 2 : 4)
+    const listed = isBeside ? Math.min(files.length, Math.max(4, beside.rows - 2)) : isDrawn(under(below)) || !isDrawn(under(0)) ? below : 0
+    const canvas = isBeside ? beside : under(listed)
+    const { rows } = canvas
 
     const chip = (text: string, color: string, fill: string): JSX.Element => (
       <Text color={color} backgroundColor={fill} bold>
@@ -386,7 +397,7 @@ export const register: Register = on => {
           {'╌ '.repeat(Math.floor(Math.max(10, e.props.bodyColumns - 2) / 2))}
         </Text>
         <Box flexDirection="row" flexWrap="wrap" columnGap={3}>
-          {HELP.map(([k, v]) => (
+          {help_.map(([k, v]) => (
             <Box key={`help-${k}`} flexDirection="row" gap={1} flexShrink={0}>
               <Text color="#000000" backgroundColor="#ffd75f" bold>
                 {` ${k} `}
@@ -435,7 +446,7 @@ export const register: Register = on => {
     if (open) return groupView(ui, { title: open.title, bees: open.bees, queued: open.isQueued ? (open.key === 'queued' ? queued.map(q => q.title) : [open.title]) : [], pick: goTo })
 
     const lights = new Map([...lit(events, count, cursor === null ? await $.clock.now() : null)].map(([id, x]) => [id, { isHome: x.kind !== 'start' && x.kind !== 'message' }]))
-    const { r, at: middle, seats } = layout(columns, rows, cells.length)
+    const { r, at: middle, seats } = layout(canvas.columns, rows, cells.length)
     const spots = [{ key: 'main', ...middle }, ...cells.map((c, i) => ({ key: c.key, ...seats[i]! }))]
     const over = await read($, overAtom)
     const at = events[Math.max(0, count - 1)]?.at ?? 0
@@ -453,6 +464,24 @@ export const register: Register = on => {
       await update($, playingAtom, v => !v)
       await wake($)
     }
+    const listWidth = isBeside ? Math.min(66, columns - canvas.columns - 5) : Math.min(98, columns - 2)
+    const hasBy = listWidth >= 56
+    const pathRoom = listWidth - (hasBy ? 30 : 0)
+    // A Button's text wraps, so a long path is cut at its start, where it says least.
+    const cut = (path: string): string => (path.length > pathRoom ? `…${path.slice(1 - pathRoom)}` : path)
+    const fileList = listed > 0 && (
+      <Box key="swarm-files" flexDirection="column" flexShrink={0} paddingX={1} marginTop={isBeside ? 0 : 1} width={listWidth + 2}>
+        <Text color="#ffc857" bold>{`▪ ${files.length} ${files.length === 1 ? 'file' : 'files'} made`}</Text>
+        {files.slice(-listed).reverse().map((f, i) => (
+          <Box key={`file-${i}`} flexDirection="row" justifyContent="space-between">
+            <Button key={`copy-${i}`} label={f.path} plain onPress={() => $.ui.copy({ text: f.path, surface: e.surface }).then(x => $.ui.toast(x.isCopied ? 'Path copied' : 'Could not copy here'))}>
+              <Text color={FG}>{cut(short(f.path))}</Text>
+            </Button>
+            {hasBy && <Text color={MUTED}>{f.by.slice(0, 28)}</Text>}
+          </Box>
+        ))}
+      </Box>
+    )
     // Each stretch of the track is a button: a click goes to that point of the run.
     const steps = Math.min(SEEK, Math.max(8, columns - 34))
     const filled = Math.round((count / Math.max(1, events.length)) * steps)
@@ -474,15 +503,15 @@ export const register: Register = on => {
           </Box>
           <Text color={MUTED}>{`${count}/${events.length} · ${Math.floor(since / 60)}m ${String(since % 60).padStart(2, '0')}s`}</Text>
         </Box>
-        <Box key="swarm-hive" marginTop={1} flexDirection="row" justifyContent="center">
-          {r >= 9 ? (
-            <Box width={columns} height={rows}>
+        <Box key="swarm-hive" marginTop={1} flexDirection="row" justifyContent="center" gap={3}>
+          {r >= SMALLEST ? (
+            <Box width={canvas.columns} height={rows}>
             <Raster
               key="hive"
-              columns={columns}
+              columns={canvas.columns}
               rows={rows}
               cells={drawHive({
-                columns,
+                columns: canvas.columns,
                 rows,
                 cells,
                 lit: lights,
@@ -495,8 +524,8 @@ export const register: Register = on => {
                 over,
               })}
             />
-              <Box position="absolute" left={0} top={0} width={columns} height={rows}>
-                <Client key={PAD} module="./hive-pad.tsx" props={{ r, seats: spots }} width={columns} height={rows} />
+              <Box position="absolute" left={0} top={0} width={canvas.columns} height={rows}>
+                <Client key={PAD} module="./hive-pad.tsx" props={{ r, seats: spots }} width={canvas.columns} height={rows} />
               </Box>
             </Box>
           ) : (
@@ -510,31 +539,14 @@ export const register: Register = on => {
               ))}
             </Box>
           )}
+          {isBeside && fileList}
         </Box>
-        {files.length > 0 && (
-          <Box key="swarm-files" flexDirection="column" paddingX={1} marginTop={1} width={Math.min(100, e.props.bodyColumns)}>
-            <Text color="#ffc857" bold>{`▪ ${files.length} ${files.length === 1 ? 'file' : 'files'} made`}</Text>
-            {files.slice(-LISTED).reverse().map((f, i) => (
-              <Box key={`file-${i}`} flexDirection="row" gap={2}>
-                <Box flexGrow={1} flexShrink={1}>
-                  <Button key={`copy-${i}`} label={f.path} plain onPress={() => $.ui.copy({ text: f.path, surface: e.surface }).then(x => $.ui.toast(x.isCopied ? 'Path copied' : 'Could not copy here'))}>
-                    <Text color={FG} wrap="truncate-start">
-                      {short(f.path)}
-                    </Text>
-                  </Button>
-                </Box>
-                <Text color={MUTED} wrap="truncate-end">
-                  {f.by.slice(0, 28)}
-                </Text>
-              </Box>
-            ))}
-          </Box>
-        )}
-        <Box key="swarm-legend" flexDirection="row" gap={2} paddingX={1} marginTop={1}>
+        {!isBeside && fileList}
+        {!isShort && <Box key="swarm-legend" flexDirection="row" gap={2} paddingX={1} marginTop={1}>
           <Text color={GREEN}>━ done</Text>
           <Text color="#5f87d7">━ sent out</Text>
           <Text color="#ffc857">▪ files made</Text>
-        </Box>
+        </Box>}
         {help}
       </Box>
     )

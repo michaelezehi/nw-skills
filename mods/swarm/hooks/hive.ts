@@ -94,28 +94,47 @@ const MUTED = 0x8e8ea6
 const HONEY = 0xffc040
 
 const SIN60 = Math.sqrt(3) / 2
-/** Where the cells stand round the queen, in radii: the four corners first, then above and below. */
-const SEATS: readonly [number, number][] = [
+/** Where the cells stand round the main one, in radii, for each count: always even, left and right. */
+const [UP_LEFT, UP_RIGHT, LOW_LEFT, LOW_RIGHT, ABOVE, BELOW]: readonly [number, number][] = [
   [-1.5, -SIN60],
   [1.5, -SIN60],
   [-1.5, SIN60],
   [1.5, SIN60],
   [0, -2 * SIN60],
   [0, 2 * SIN60],
-]
+] as const
+const SEATS = [[], [ABOVE], [UP_LEFT, UP_RIGHT], [UP_LEFT, UP_RIGHT, BELOW], [UP_LEFT, UP_RIGHT, LOW_LEFT, LOW_RIGHT], [UP_LEFT, UP_RIGHT, LOW_LEFT, LOW_RIGHT, ABOVE], [UP_LEFT, UP_RIGHT, LOW_LEFT, LOW_RIGHT, ABOVE, BELOW]] as readonly (readonly [number, number][])[]
+/** The largest a cell gets: past it a wide window gains air, not bigger cells. */
+const MOST_R = 15
+/** Under this a crab and its words do not fit, and the pane lists the agents instead. */
+export const SMALLEST = 9
 const GAP = 1.06
 
 type Point = { x: number; y: number }
 
-/** The hive's radius and middle for a canvas; a radius under 9 leaves no room for a crab. */
+/** How far the cells reach, in radii: left and top edges, then the whole width and height. */
+function reach(cells: number): { left: number; top: number; wide: number; tall: number } {
+  const all = [[0, 0], ...(SEATS[cells] ?? SEATS[6]!)] as readonly (readonly [number, number])[]
+  const xs = all.map(([x]) => x * GAP)
+  const ys = all.map(([, y]) => y * GAP)
+  const left = Math.min(...xs) - 1
+  const top = Math.min(...ys) - SIN60
+  return { left, top, wide: Math.max(...xs) + 1 - left, tall: Math.max(...ys) + SIN60 - top }
+}
+
+/** The hive's radius and middle for a canvas, the whole of it centred; a radius under 9 leaves no room for a crab. */
 export function layout(columns: number, rows: number, cells: number): { r: number; at: Point; seats: Point[] } {
-  // Alone, the main session's cell stands in the middle and is not blown up to fill the window.
-  if (cells === 0) return { r: Math.min(18, (columns - 2) / (2 * GAP), (rows * 2 - 2) / (2 * SIN60 * GAP)), at: { x: columns / 2, y: rows }, seats: [] }
-  const tall = cells > 4 ? 6 * SIN60 : cells > 2 ? 4 * SIN60 : 3 * SIN60
-  const r = Math.min(22, (columns - 2) / (5 * GAP), (rows * 2 - 2) / (tall * GAP))
-  // One or two cells sit above the queen, so the pair is centred as a whole.
-  const at = { x: columns / 2, y: rows + (cells <= 2 ? (r * SIN60) / 2 : 0) }
-  return { r, at, seats: SEATS.slice(0, cells).map(([x, y]) => ({ x: at.x + x * r * GAP, y: at.y + y * r * GAP })) }
+  const { left, top, wide, tall } = reach(cells)
+  const r = Math.min(MOST_R, (columns - 2) / wide, (rows * 2 - 2) / tall)
+  const at = { x: columns / 2 - (left + wide / 2) * r, y: rows - (top + tall / 2) * r }
+  return { r, at, seats: (SEATS[cells] ?? SEATS[6]!).map(([x, y]) => ({ x: at.x + x * r * GAP, y: at.y + y * r * GAP })) }
+}
+
+/** The canvas the hive needs inside a room of this size, so nothing empty is drawn round it. */
+export function canvasFor(columns: number, rows: number, cells: number): { columns: number; rows: number } {
+  const { r } = layout(columns, rows, cells)
+  const { wide, tall } = reach(cells)
+  return { columns: Math.min(columns, Math.ceil(wide * r) + 2), rows: Math.min(rows, Math.ceil((tall * r) / 2) + 1) }
 }
 
 /**
@@ -274,7 +293,7 @@ export function drawHive(p: HiveInput): string {
       const words = b.status === 'done' ? 'done' : b.status === 'failed' ? 'stopped early' : b.total > 0 ? `${b.done}/${b.total} ${b.now}` : b.now || shortType(b.type)
       c.say(seat.x, seat.y + r * 0.52, words, b.status === 'done' ? GREEN : b.status === 'failed' ? RED : MUTED, Math.floor(r * 1.15))
       // A sheet of paper for each file it wrote.
-      const drops = Math.min(8, b.files.length)
+      const drops = r < 13 ? 0 : Math.min(8, b.files.length)
       for (let d = 0; d < drops; d++) {
         const x = seat.x + (d - (drops - 1) / 2) * 3
         const y = seat.y + r * 0.7

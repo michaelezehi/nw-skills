@@ -21,7 +21,7 @@ export type BoardRow = {
   run?: AgentRun
 }
 
-const norm = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
+export const norm = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 
 /**
  * The plan's steps with where each stands. A step's own run says it best, then what the

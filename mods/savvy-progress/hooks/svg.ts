@@ -1,13 +1,13 @@
 // Desktop drawing: each row is one SVG, as the band above the prompt is. The
 // strings, palette and formatters come in through `Look`, as the terminal's do.
-import type { AgentRun, Flow, PlannedTask } from '../types'
+import type { AgentRun, Flow } from '../types'
 
+import type { Planned } from './steps'
 import { partyFrame } from './motion'
 import { CLAY, COSTUMES, crabBody, doneCrab } from './sprites'
 import type { Fill } from './sprites'
 import type { Look } from './terminal'
 
-type Planned = PlannedTask & { n: number }
 type Totals = { active: number; session: number; tokens: number; time: number }
 
 // Deterministic noise so the dither does not shimmer between redraws.
@@ -256,7 +256,7 @@ export const plannedSvg = (W: number, p: Planned, look: Look): string => {
     `${crab(0, 6, tier, look.colorOf(tier), true)}
 <text class="s" x="42" y="18" font-family="${FONT}" font-size="13" font-weight="600">${xml(fitText(`${p.n}. ${p.title}`, 13, textW))}</text>
 <text x="42" y="34" font-family="${FONT}" font-size="11"><tspan fill="${color}">${xml(tier)}</tspan><tspan class="m">  ${xml(meta.filter(Boolean).join('  ·  '))}</tspan></text>
-${statusMark(W - 8, 16, 'planned', color)}
+${statusMark(W - 8, 16, p.status === 'done' || p.status === 'running' ? p.status : 'planned', color)}
 <line class="ln" x1="0" y1="45.5" x2="${W}" y2="45.5"/>`,
   )
 }

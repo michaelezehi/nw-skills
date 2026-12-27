@@ -31,6 +31,8 @@ export type AgentRun = {
   effort?: string
   status: AgentStatus
   startedAt: number
+  /** When it last finished a request or a tool call. */
+  seenAt?: number
   endedAt?: number
   contextTokens: number
   contextMax: number

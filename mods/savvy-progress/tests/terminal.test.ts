@@ -65,7 +65,8 @@ describe('terminal', () => {
     expect((await panel.find({ key: 'line-a-Build the landing page' }))?.type).toBe('Raster')
     expect(await panel.find({ key: 'plan-4' })).toBeDefined()
     expect(await panel.find({ type: 'Text', text: ' 2 running ' })).toBeDefined()
-    expect(await panel.find({ type: 'Text', text: ' 2 queued ' })).toBeDefined()
+    expect(await panel.find({ type: 'Text', text: ' 1 done ' })).toBeDefined()
+    expect(await panel.find({ type: 'Text', text: ' 1 queued ' })).toBeDefined()
     expect((await panel.find({ key: 'crew-bar' }))?.type).toBe('Raster')
   })
 

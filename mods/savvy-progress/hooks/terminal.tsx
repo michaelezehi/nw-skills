@@ -5,8 +5,9 @@
 // function of its inputs and the frame, so a redraw never shimmers.
 import type { Elements } from 'claude-code'
 
-import type { AgentRun, PlannedTask } from '../types'
+import type { AgentRun } from '../types'
 
+import type { Planned } from './steps'
 import { cardTitle, digestBlock, isFinished } from './digest'
 import { DEFAULT, BG, FAINT, Grid, POLE, WHITE, mix, rgbOf } from './cells'
 import { partyFrame } from './motion'
@@ -15,7 +16,6 @@ import type { Fill } from './sprites'
 import { breathe, gradientBar, lineCells } from './swag'
 
 type Ui = Elements['terminal']
-type Planned = PlannedTask & { n: number }
 
 export type Look = {
   s: Record<string, string>
@@ -183,6 +183,8 @@ export type PaneProps = {
   isCompact: boolean
   isDoneCollapsed: boolean
   toggleCompact: JSX.Element
+  /** The button that takes stale agents and steps away, when there are any. */
+  clear: JSX.Element | false
   toggleDone: JSX.Element
   look: Look
   // Finished runs whose card is open, and what a click on a card's title does.
@@ -228,21 +230,31 @@ function agentCard(ui: Ui, p: PaneProps, a: AgentRun): JSX.Element {
   )
 }
 
-// A queued task: one quiet row, numbered as planned, with what it waits for.
+const LIVE = '#5fd7af'
+
+// A step with no agent of its own: one row, numbered as planned, with where it stands.
 function plannedCard(ui: Ui, p: PaneProps, pl: Planned): JSX.Element {
   const { Box, Text } = ui
   const { look } = p
   const tier = pl.tier in look.tierColor ? pl.tier : 'other'
+  const isLive = pl.status === 'running'
+  const isDone = pl.status === 'done'
   return (
     <Box key={`plan-${pl.n}`} flexDirection="row" gap={1}>
-      <Text color={look.colorOf(tier)}>○</Text>
+      <Text color={isLive ? LIVE : isDone ? look.done : look.colorOf(tier)}>{isLive ? '●' : isDone ? '✓' : '○'}</Text>
       <Box flexGrow={1} flexShrink={1}>
-        <Text dimColor wrap="truncate-end">
+        <Text dimColor={!isLive} bold={isLive} wrap="truncate-end">
           {pl.n}. {pl.title}
         </Text>
       </Box>
       <Box flexShrink={0}>
-        <Text dimColor>{pl.after.length ? `${look.s.after} ${pl.after.join(', ')}` : look.s.queued}</Text>
+        {isLive ? (
+          <Text color="#000000" backgroundColor={LIVE} bold>{` ${look.s.isRunning} `}</Text>
+        ) : (
+          <Text color={pl.status === 'next' ? '#5fd7ff' : isDone ? look.done : undefined} dimColor={pl.status === 'queued'}>
+            {isDone ? look.s.doneWord : pl.status === 'next' ? look.s.next : pl.after.length ? `${look.s.after} ${pl.after.join(', ')}` : look.s.queued}
+          </Text>
+        )}
       </Box>
     </Box>
   )
@@ -264,6 +276,8 @@ export function terminalPane(ui: Ui, p: PaneProps): JSX.Element {
   const s = look.s
   const isEmpty = p.running.length + p.finished.length + p.planned.length === 0
 
+  const count = { running: p.running.length, done: p.finished.length, queued: 0 }
+  for (const pl of p.planned) count[pl.status === 'running' || pl.status === 'done' ? pl.status : 'queued']++
   const all = p.running.length + p.finished.length + p.planned.length
   const width = Math.max(10, p.columns - 2)
   const chip = (text: string, color: string, fill: string): JSX.Element => (
@@ -292,13 +306,16 @@ export function terminalPane(ui: Ui, p: PaneProps): JSX.Element {
       )}
       <Box flexDirection="row" justifyContent="space-between">
         <Box flexDirection="row" gap={1}>
-          {p.running.length > 0 && chip(`${p.running.length} ${s.isRunning}`, '#000000', '#5fd7af')}
-          {p.planned.length > 0 && chip(`${p.planned.length} ${s.queued}`, '#eeeeee', '#444444')}
-          {p.finished.length > 0 && chip(`${p.finished.length} ${s.doneWord}`, '#87ffd7', '#005f5f')}
+          {count.running > 0 && chip(`${count.running} ${s.isRunning}`, '#000000', '#5fd7af')}
+          {count.queued > 0 && chip(`${count.queued} ${s.queued}`, '#eeeeee', '#444444')}
+          {count.done > 0 && chip(`${count.done} ${s.doneWord}`, '#87ffd7', '#005f5f')}
         </Box>
-        {p.toggleCompact}
+        <Box flexDirection="row" gap={2}>
+          {p.clear}
+          {p.toggleCompact}
+        </Box>
       </Box>
-      <Raster key="crew-bar" columns={width} rows={1} cells={gradientBar(width, p.finished.length / all, { frame: p.frame, isMoving: p.running.length > 0, party: null })} />
+      <Raster key="crew-bar" columns={width} rows={1} cells={gradientBar(width, count.done / all, { frame: p.frame, isMoving: p.running.length > 0, party: null })} />
       <Text dimColor wrap="truncate-end">
         {[look.fmtCost(p.totals.session), `${look.fmtTokens(p.totals.tokens)} ${s.tokensWord}`, look.fmtTime(p.totals.time)].join('  ·  ')}
       </Text>
@@ -342,7 +359,7 @@ export function terminalPane(ui: Ui, p: PaneProps): JSX.Element {
         {!p.isDoneCollapsed && p.finished.map(a => agentCard(ui, p, a))}
         {p.planned.length > 0 && (
           <Box marginTop={1}>
-            <Text bold dimColor>{s.planned} · {p.planned.length}</Text>
+            <Text bold dimColor>{s.steps} · {p.planned.length}</Text>
           </Box>
         )}
         {p.planned.map(pl => plannedCard(ui, p, pl))}

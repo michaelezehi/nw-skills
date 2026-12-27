@@ -11,7 +11,8 @@ import { H, agentSvg, compactSvg, headerHeight, headerSvg, plannedSvg, rowSvg } 
 import { costOf, windowOf } from './pricing'
 import { filesRows, filesUnder, keepFilesShut, noteFiles } from './files'
 import { NOW_ROWS, isMainBusy, mainCallDone, mainCallStart, mainTurnDone, nowOver, registerNow } from './now'
-import { BAR_PAD, board, isFoldedAt, rowsOf } from './board'
+import { BAR_PAD, board, isFoldedAt, norm, rowsOf } from './board'
+import { isSilent, plannedOf, staleOf } from './steps'
 import { paneRows, terminalPane } from './terminal'
 import type { Look } from './terminal'
 import { registerScene, sceneCall, sceneTrouble, sceneUnder, startScene } from './scene'
@@ -80,6 +81,8 @@ const STRINGS = {
     busy: 'running',
     noReport: 'No report yet',
     queued: 'queued',
+    steps: 'Steps',
+    clearStale: 'clear stale',
     next: 'up next',
     doneWord: 'done',
   },
@@ -114,6 +117,8 @@ const STRINGS = {
     busy: 'в работе',
     noReport: 'Отчёта пока нет',
     queued: 'в очереди',
+    steps: 'Шаги',
+    clearStale: 'убрать зависшие',
     next: 'следующая',
     doneWord: 'готово',
   },
@@ -238,8 +243,6 @@ const modelName = (id: string): string => {
   return `${family.charAt(0).toUpperCase()}${family.slice(1).toLowerCase()} ${major}${minor ? '.' + minor : ''}`
 }
 
-const norm = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
-
 const fmtTokens = (n: number): string =>
   n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${Math.round(n)}`
 
@@ -254,14 +257,6 @@ const fmtTime = (ms: number): string => {
 }
 
 const elapsed = (a: AgentRun, at: number): number => (a.endedAt ?? Math.max(at, a.startedAt)) - a.startedAt
-
-type Planned = PlannedTask & { n: number }
-
-const plannedOf = (f: Flow | null, list: AgentRun[]): Planned[] => {
-  if (!f || f.isFinished) return []
-  const started = new Set(list.map(a => norm(a.description)))
-  return (f.tasks ?? []).map((t, i) => ({ ...t, n: i + 1 })).filter(t => !started.has(norm(t.title)))
-}
 
 // `active` is what the running agents have cost so far; `session` is the whole
 // session as /cost totals it, main thread included, or the agents' sum when the
@@ -358,6 +353,18 @@ async function freeRoom($: EngineInterface, props: { bodyColumns: number; scroll
 // Opens the pane, or resizes an open one, tall enough for every card.
 async function openPane($: EngineInterface): Promise<void> {
   await $.ui.open({ id: PANE, title: tr().pane, rows: await rowsNeeded($) })
+}
+
+// Takes what has gone stale off the panel. It stops no process: an agent that speaks up again
+// is still running, the panel has only stopped listing it.
+async function clearStale($: EngineInterface): Promise<void> {
+  const at = await $.clock.now()
+  const list = await read($, agents)
+  const { runs, steps } = staleOf(await read($, flow), list, at, await isMainBusy($))
+  if (runs > 0) await update($, agents, prev => prev.filter(a => !isSilent(a, at)))
+  if (steps > 0) await update($, flow, () => null)
+  const count = (n: number, word: string): string => (n > 0 ? `${n} ${word}${n > 1 ? 's' : ''}` : '')
+  $.ui.toast(`Cleared ${[count(runs, 'silent agent'), count(steps, 'step')].filter(Boolean).join(' and ') || 'nothing'}`)
 }
 
 // Opens the agents pane, or closes it when it is up; true when it ends up open.
@@ -593,6 +600,7 @@ export const register: Register = (on, options) => {
     }
 
     const model = usage.model || e.model
+    const seenAt = await $.clock.now()
     await update($, agents, list =>
       list.map(a =>
         a.agentId !== agentId
@@ -617,6 +625,7 @@ export const register: Register = (on, options) => {
                 (usage.cache_creation_input_tokens || 0),
               costUsd: a.costUsd + costOf(model, usage),
               steps: a.steps + 1,
+              seenAt,
             },
       ),
     )
@@ -671,6 +680,11 @@ export const register: Register = (on, options) => {
     const result = await next(e)
     if (result.deny === undefined && result.isError === true) sceneTrouble()
     await mainCallDone($, call, result)
+    const { agentId } = e
+    if (agentId) {
+      const seenAt = await $.clock.now()
+      await update($, agents, list => list.map(a => (a.agentId === agentId ? { ...a, seenAt } : a)))
+    }
     void noteFiles($, e, result)
     return result
   })
@@ -689,7 +703,9 @@ export const register: Register = (on, options) => {
 
     const running = list.filter(a => a.status === 'running').reverse()
     const finished = list.filter(a => a.status !== 'running').reverse()
-    const planned = plannedOf(f, list)
+    const isBusy = await isMainBusy($)
+    const planned = plannedOf(f, list, isBusy)
+    const stale = staleOf(f, list, await $.clock.now(), isBusy)
     const t = totals(list, at, await sessionCost($))
     // The pane's title says "Agents"; inside, only the flow's own name.
     const title = f && !f.isFinished ? f.title : ''
@@ -710,6 +726,7 @@ export const register: Register = (on, options) => {
         onPress={() => update($, panel, prev => ({ ...prev, isDoneCollapsed: !prev.isDoneCollapsed }))}
       />
     )
+    const clear = stale.runs + stale.steps > 0 && <Button key="clear-stale" label={s.clearStale} plain onPress={() => void clearStale($)} />
     const isEmpty = list.length === 0 && planned.length === 0
     const summary = `${s.active} ≈${fmtCost(t.active)}, ${s.session} ${fmtCost(t.session)}, ${fmtTokens(t.tokens)} ${s.tokensWord}, ${fmtTime(t.time)}`
 
@@ -734,6 +751,7 @@ export const register: Register = (on, options) => {
         <Box flexDirection="column">
           <Svg source={headerSvg(W, title, t, look())} alt={title ? `${title}: ${summary}` : summary} width={W} height={headerHeight(title)} />
           {toggleCompact}
+          {clear}
           {isEmpty && <Text dimColor>{s.empty}</Text>}
           {running.length > 0 && section('h-run', `${s.running} · ${running.length}`)}
           {running.map(a => (
@@ -748,7 +766,7 @@ export const register: Register = (on, options) => {
                 {expanded.includes(a.id) && digestBlock(ui, a, Math.floor(W / 8), s.noReport)}
               </Box>
             ))}
-          {planned.length > 0 && section('h-plan', `${s.planned} · ${planned.length}`)}
+          {planned.length > 0 && section('h-plan', `${s.steps} · ${planned.length}`)}
           {planned.map(pl => (
             <Svg key={`plan-${pl.n}`} source={plannedSvg(W, pl, look())} alt={`${pl.n}. ${pl.title}: ${s.isPlanned}`} width={W} height={46} />
           ))}
@@ -769,6 +787,7 @@ export const register: Register = (on, options) => {
         isCompact: p.isCompact,
         isDoneCollapsed: p.isDoneCollapsed,
         toggleCompact,
+        clear,
         toggleDone,
         look: look(),
         expanded,
@@ -842,13 +861,14 @@ export const register: Register = (on, options) => {
             {running.map(row)}
             {finished.length > 0 && toggleDone}
             {!p.isDoneCollapsed && finished.map(row)}
-            {planned.length > 0 && <Text dimColor>{s.planned} · {planned.length}</Text>}
+            {clear}
+            {planned.length > 0 && <Text dimColor>{s.steps} · {planned.length}</Text>}
             {planned.map(pl => {
               const tier = pl.tier in TIER_COLOR ? pl.tier : 'other'
               return (
                 <Box key={`plan-${pl.n}`} flexDirection="column" marginBottom={1}>
                   <Text dimColor wrap="truncate-end">
-                    <Text color={colorOf(tier)}>▢</Text> {pl.n}. {pl.title} ◷
+                    <Text color={colorOf(tier)}>▢</Text> {pl.n}. {pl.title} {pl.status === 'done' ? '✓' : pl.status === 'running' ? '●' : '◷'}
                   </Text>
                   <Text dimColor wrap="truncate-end">
                     {'  '}

@@ -92,3 +92,14 @@ export function lit(events: readonly SwarmEvent[], count: number, now: number | 
   if (now === null) for (const e of events.slice(Math.max(0, count - 2), count)) out.set(e.id, e)
   return out
 }
+
+/** The main session's own part of the run: its last call, and the files it wrote. */
+export function queenAt(events: readonly SwarmEvent[], count: number): { now: string; files: string[] } {
+  const out = { now: '', files: [] as string[] }
+  for (const e of events.slice(0, count)) {
+    if (e.id !== 'main') continue
+    if (e.kind === 'file' && !out.files.includes(e.text)) out.files.push(e.text)
+    if (e.text) out.now = e.text
+  }
+  return out
+}

@@ -2,7 +2,8 @@ import { describe, expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import type { SwarmEvent } from '../types'
-import { MOST, addEvent, beesAt, cellsOf, lit } from '../hooks/events'
+import { DEMO } from '../hooks/demo'
+import { MOST, addEvent, beesAt, cellsOf, lit, queenAt } from '../hooks/events'
 import { drawHive, layout } from '../hooks/hive'
 import { brief, sayTool } from '../hooks/register'
 
@@ -60,7 +61,7 @@ describe('events', () => {
 describe('hive', () => {
   test('every seat is inside the window, for any count and size', () => {
     for (const [columns, rows] of [[60, 34], [72, 40], [180, 55], [100, 20]] as const) {
-      for (let n = 1; n <= 6; n++) {
+      for (let n = 0; n <= 6; n++) {
         const { r, at, seats } = layout(columns, rows, n)
         for (const s of [at, ...seats]) {
           expect(s.x - r >= -1 && s.x + r <= columns + 1).toBe(true)
@@ -71,7 +72,7 @@ describe('hive', () => {
   })
 
   test('it moves while bees work, and the same frame is the same picture', () => {
-    const at = (frame: number) => drawHive({ columns: 72, rows: 36, cells: cellsOf(beesAt(RUN, 99), []), lit: new Map(), frame, queen: '1 of 2 done', isBusy: true })
+    const at = (frame: number) => drawHive({ columns: 72, rows: 36, cells: cellsOf(beesAt(RUN, 99), []), lit: new Map(), frame, queen: '1 of 2 done', ratio: 0.5, now: '', files: 0, isBusy: true })
     expect(at(1)).not.toBe(at(3))
     expect(at(3)).toBe(at(3))
     // Three words a cell, four bytes each, as a Raster wants.
@@ -80,7 +81,7 @@ describe('hive', () => {
 
   test('a title a cell cannot hold is made safe', () => {
     const cells = cellsOf(beesAt([ev('start', 'a', { text: '修复 🚀 the build', type: 'x' })], 9), [])
-    const raw = atob(drawHive({ columns: 72, rows: 36, cells, lit: new Map(), frame: 0, queen: '', isBusy: true }))
+    const raw = atob(drawHive({ columns: 72, rows: 36, cells, lit: new Map(), frame: 0, queen: '', ratio: 0, now: '', files: 0, isBusy: true }))
     for (let i = 0; i < raw.length; i += 12) {
       const code = raw.charCodeAt(i) | (raw.charCodeAt(i + 1) << 8) | (raw.charCodeAt(i + 2) << 16)
       expect(code >= 0x20 && code < 0x2600).toBe(true)
@@ -103,6 +104,7 @@ function world(on: On) {
   on('ui.panes', () => ({ value: [{ id: 'swarm', title: 'Swarm', isShown: true, isFocused: false, isPlaced: true }] }) as never)
   on('agent.spawn', ($, e) => ({ model: 'claude-opus-5-6', agentId: `id-${e.description}` }))
   on('tool.call', () => ({ result: 'ok' }) as never)
+  on('tool.register', ($, e) => ({ value: { tool: `mcp__swarm__${e.name}` } }) as never)
   on('turn.complete', () => ({ text: '' }))
   on('prompt.submit', ($, e) => {
     sent.push(e.text)
@@ -156,6 +158,39 @@ describe('pane', () => {
     await clock.settle()
     expect(opens[1]?.placement).toBeUndefined()
     expect(sent).toEqual([brief('fix the flaky tests')])
+  })
+
+  test('Claude opens it: solo shows the main session alone, and an agent turns it into a swarm', async ($, on) => {
+    const { clock, opens } = world(on)
+    await $.tool.call({ tool: 'mcp__swarm__open', mode: 'solo' } as never)
+    expect(opens[0]?.placement).toBeUndefined()
+    await $.tool.call({ tool: 'Write', file_path: '/repo/a.ts', content: '' } as never)
+    await clock.settle()
+    const view = await pane($)
+    const drawn = JSON.stringify(await view.drawn())
+    expect(drawn).toContain('main session')
+    expect(drawn).toContain('1 file made')
+    await spawn($, 'Look')
+    expect(JSON.stringify(await view.drawn())).toContain('1 working')
+  })
+
+  test('/swarm demo plays a sample and leaves the session\'s own run alone', async ($, on) => {
+    const { clock } = world(on)
+    await spawn($, 'Real one')
+    await $.command.run({ command: 'swarm', args: 'demo' } as never)
+    const view = await pane($)
+    expect(JSON.stringify(await view.drawn())).toContain('sample run')
+    await clock.advance(60_000)
+    expect(JSON.stringify(await view.drawn())).toContain('4 done')
+    await $.command.run({ command: 'swarm', args: 'side' } as never)
+    expect(JSON.stringify(await view.drawn())).toContain('1 working')
+  })
+
+  test('the sample is a whole run: every bee starts, and every one ends', () => {
+    const bees = beesAt(DEMO, DEMO.length)
+    expect(bees.map(b => b.status)).toEqual(['done', 'done', 'done', 'done'])
+    expect(queenAt(DEMO, DEMO.length).now).toBe('Reading each result')
+    expect(DEMO.every((e, i) => i === 0 || e.at >= DEMO[i - 1]!.at)).toBe(true)
   })
 
   test('a tool call reads as what it does', () => {

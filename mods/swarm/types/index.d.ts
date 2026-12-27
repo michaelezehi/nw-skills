@@ -4,7 +4,7 @@ export type SwarmEventKind = 'start' | 'tool' | 'file' | 'step' | 'message' | 'd
 export type SwarmEvent = {
   at: number
   kind: SwarmEventKind
-  /** The agent it happened to, or that did it. */
+  /** The agent it happened to, or that did it; `main` for the main session. */
   id: string
   /** What it was: a task's title, a tool and its target, a path, a step's note. */
   text: string
@@ -22,6 +22,10 @@ declare module 'claude-code' {
       isPlaying: boolean
       /** Counts the frames drawn while something moves. */
       frame: number
+      /** `solo` shows the main session alone, until an agent starts. */
+      mode: 'swarm' | 'solo'
+      /** The sample run is on, in place of the session's own. */
+      isDemo: boolean
     }
   }
 }

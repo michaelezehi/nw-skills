@@ -373,6 +373,8 @@ async function toggleOpen($: EngineInterface, id: string): Promise<void> {
 async function autoOpen($: EngineInterface, key: string): Promise<void> {
   const p = await read($, panel)
   if (p.autoOpenedFor === key) return
+  // The hive already shows the agents, and one window beside the chat is enough.
+  if ((await $.ui.panes().catch(() => [])).some(x => x.id === 'swarm')) return
   await update($, panel, prev => ({ ...prev, autoOpenedFor: key }))
   void openPane($)
 }

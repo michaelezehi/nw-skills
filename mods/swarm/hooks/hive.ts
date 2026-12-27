@@ -114,6 +114,8 @@ type Point = { x: number; y: number }
 
 /** The hive's radius and middle for a canvas; a radius under 9 leaves no room for a bee. */
 export function layout(columns: number, rows: number, cells: number): { r: number; at: Point; seats: Point[] } {
+  // Alone, the main session's cell stands in the middle and is not blown up to fill the window.
+  if (cells === 0) return { r: Math.min(22, (columns - 2) / (2 * GAP), (rows * 2 - 2) / (2 * SIN60 * GAP)), at: { x: columns / 2, y: rows }, seats: [] }
   const tall = cells > 4 ? 6 * SIN60 : cells > 2 ? 4 * SIN60 : 3 * SIN60
   const r = Math.min(30, (columns - 2) / (5 * GAP), (rows * 2 - 2) / (tall * GAP))
   // One or two cells sit above the queen, so the pair is centred as a whole.
@@ -169,6 +171,11 @@ export type HiveInput = {
   frame: number
   /** The queen's own words: what is done of how much. */
   queen: string
+  /** How far the whole plan is, 0 to 1. */
+  ratio: number
+  /** What the main session is on, shown when it is alone. */
+  now: string
+  files: number
   isBusy: boolean
 }
 
@@ -193,7 +200,13 @@ export function drawHive(p: HiveInput): string {
     const n = Math.min(3, cell.bees.length)
     cell.bees.slice(0, n).forEach((b, k) => spots.set(b.id, { x: seat.x + (k - (n - 1) / 2) * Math.min(BEE_W + 3, (r * 1.5) / n), y: seat.y + r * 0.12 }))
   })
-  hexagon(c, at, inner, FILL_QUEEN, () => (p.isBusy ? AMBER : EDGE))
+  const isDone = p.ratio >= 1
+  const lap = (p.frame % 48) / 48
+  hexagon(c, at, inner, isDone && !p.isBusy ? FILL_DONE : FILL_QUEEN, t => {
+    if (t <= p.ratio && p.ratio > 0) return GREEN
+    const near = p.isBusy ? Math.max(0, 1 - Math.min(Math.abs(t - lap), 1 - Math.abs(t - lap)) * 7) : 0
+    return mix(p.isBusy ? AMBER : EDGE, 0xfff0c0, near)
+  })
 
   for (const cell of p.cells) {
     for (const b of cell.bees) {
@@ -248,6 +261,10 @@ export function drawHive(p: HiveInput): string {
     c.sprite(p.isBusy && !beat ? QUEEN_DOWN : QUEEN_UP, at.x - 8, at.y - 7 + bob, gold)
     c.say(at.x, at.y + r * 0.42, 'Main session', FG, Math.floor(r * 1.4))
     c.say(at.x, at.y + r * 0.42 + 2, p.queen, MUTED, Math.floor(r * 1.3))
+    if (p.cells.length === 0) {
+      c.say(at.x, at.y - r * 0.6, p.now, FG, Math.floor(r * 1.25))
+      if (p.files > 0) c.say(at.x, at.y + r * 0.42 + 5, `${p.files} ${p.files === 1 ? 'file' : 'files'} made`, HONEY, Math.floor(r * 1.1))
+    }
   } else {
     // No room for the big one: a bee in gold, with a crown.
     c.sprite(CROWN, at.x - BEE_W / 2 + 1, at.y - BEE_H / 2 - 1 + bob, gold)

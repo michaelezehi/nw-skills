@@ -4,7 +4,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { SwarmEvent } from '../types'
-import { addEvent, beesAt, cellsOf, lit } from './events'
+import { DEMO } from './demo'
+import { addEvent, beesAt, cellsOf, lit, queenAt } from './events'
 import type { Queued } from './events'
 import { drawHive, layout } from './hive'
 
@@ -12,9 +13,14 @@ const eventsAtom = atom({ plugin: 'swarm', key: 'events' } as const, [] as Swarm
 const cursorAtom = atom({ plugin: 'swarm', key: 'cursor' } as const, null as number | null)
 const playingAtom = atom({ plugin: 'swarm', key: 'isPlaying' } as const, false)
 const frameAtom = atom({ plugin: 'swarm', key: 'frame' } as const, 0)
+const modeAtom = atom({ plugin: 'swarm', key: 'mode' } as const, 'swarm' as 'swarm' | 'solo')
+const demoAtom = atom({ plugin: 'swarm', key: 'isDemo' } as const, false)
 const FLOW = { plugin: 'savvy-progress', key: 'flow' } as const
 
 const PANE = 'swarm'
+const OPEN = 'mcp__swarm__open'
+/** Calls that run the hive or the progress bar say nothing about the work. */
+const OWN = /^mcp__(swarm|savvy-progress)__|^ToolSearch$/
 const FRAME_MS = 200
 /** Frames each event of a replay stays up. */
 const HOLD = 4
@@ -29,6 +35,8 @@ const GREEN = '#87d75f'
 
 /** Running while the hive is on screen and something in it moves. */
 let timer: Timer | null = null
+/** A turn of the main session is running. */
+let isMainBusy = false
 
 const short = (path: string): string => path.split('/').slice(-2).join('/')
 
@@ -60,6 +68,18 @@ async function note($: EngineInterface, e: Omit<SwarmEvent, 'at'>): Promise<void
   await wake($)
 }
 
+/** The run on show: the session's own, or the sample. */
+async function shown($: EngineInterface): Promise<readonly SwarmEvent[]> {
+  return (await read($, demoAtom)) ? DEMO : read($, eventsAtom)
+}
+
+/** Open the hive beside the chat, live. */
+async function openBeside($: EngineInterface): Promise<boolean> {
+  const placed = await $.ui.open({ id: PANE, title: 'Hive', rows: 40, columns: 72 })
+  await wake($)
+  return placed.isPlaced
+}
+
 async function isOnScreen($: EngineInterface): Promise<boolean> {
   return $.ui.panes().then(list => list.some(p => p.id === PANE && p.isShown), () => false)
 }
@@ -70,12 +90,12 @@ function stop(): void {
 }
 
 async function tick($: EngineInterface): Promise<void> {
-  const events = await read($, eventsAtom)
+  const events = await shown($)
   const isPlaying = await read($, playingAtom)
   const cursor = await read($, cursorAtom)
   const last = events[events.length - 1]
   const isFresh = last !== undefined && (await $.clock.now()) - last.at < 3_000
-  const isLive = cursor === null && (isFresh || beesAt(events, events.length).some(b => b.status === 'working'))
+  const isLive = cursor === null && (isMainBusy || isFresh || beesAt(events, events.length).some(b => b.status === 'working'))
   if (!(isPlaying || isLive) || !(await isOnScreen($))) return stop()
   const frame = await update($, frameAtom, n => n + 1)
   if (isPlaying && frame % HOLD === 0) {
@@ -93,21 +113,29 @@ async function wake($: EngineInterface): Promise<void> {
 }
 
 async function seek($: EngineInterface, to: number | null): Promise<void> {
-  const n = (await read($, eventsAtom)).length
+  const n = (await shown($)).length
   await update($, playingAtom, () => false)
   await update($, cursorAtom, () => (to === null || to >= n ? null : Math.max(0, to)))
   await wake($)
 }
 
-async function queuedNow($: EngineInterface, titles: ReadonlySet<string>): Promise<Queued[]> {
-  const got = (await $.state.get(FLOW as never).catch(() => undefined)) as { value?: { isFinished?: boolean; done?: number; tasks?: { title: string; after?: number[]; state?: string }[] } | null } | undefined
+type Plan = { queued: Queued[]; ratio: number; total: number; done: number }
+const NO_PLAN: Plan = { queued: [], ratio: 0, total: 0, done: 0 }
+
+/** The reported plan: what no agent took yet, and how far it all is. */
+async function planNow($: EngineInterface, titles: ReadonlySet<string>): Promise<Plan> {
+  const got = (await $.state.get(FLOW as never).catch(() => undefined)) as { value?: { isFinished?: boolean; done?: number; total?: number; tasks?: { title: string; after?: number[]; state?: string }[] } | null } | undefined
   const flow = got?.value
-  if (!flow || flow.isFinished) return []
+  if (!flow) return NO_PLAN
+  const total = flow.total ?? 0
+  const done = flow.isFinished ? total : Math.min(total, flow.done ?? 0)
+  const far = { ratio: flow.isFinished ? 1 : total > 0 ? done / total : 0, total, done }
+  if (flow.isFinished) return { queued: [], ...far }
   // Tasks no agent took are the main session's; the reported count says how many of them are done.
   const tasks = flow.tasks ?? []
   const open = tasks.filter(t => !titles.has(t.title.toLowerCase()) && t.state !== 'done')
   const own = tasks.some(t => t.state) ? 0 : Math.max(0, (flow.done ?? 0) - (tasks.length - open.length))
-  return open.slice(own).map(t => ({ title: t.title, after: t.after ?? [] }))
+  return { queued: open.slice(own).map(t => ({ title: t.title, after: t.after ?? [] })), ...far }
 }
 
 export const register: Register = on => {
@@ -115,9 +143,31 @@ export const register: Register = on => {
     const started = await next(e)
     stop()
     await $.command
-      .register({ name: 'swarm', description: 'Watch your agents as a hive, or give a task to split across several', argumentHint: '[task | side | clear]' })
+      .register({ name: 'swarm', description: 'Watch your agents as a hive, or give a task to split across several', argumentHint: '[task | side | demo | clear]' })
+      .catch(() => undefined)
+    await $.tool
+      .register({
+        name: 'open',
+        description:
+          'Open the hive, a live picture of this session beside the chat. Mode "swarm" when you are about to send out several agents: each gets a cell. ' +
+          'Mode "solo" when you will do the work yourself: one cell for the main session. Call it once, after deciding how to split the work. Cheap and silent.',
+        inputSchema: {
+          type: 'object',
+          properties: { mode: { type: 'string', enum: ['swarm', 'solo'], description: 'swarm for several agents, solo for the main session alone.' } },
+          required: ['mode'],
+        },
+      })
       .catch(() => undefined)
     return started
+  })
+
+  on('tool.call', { tool: OPEN }, async ($, e) => {
+    const mode = (e as unknown as { mode?: unknown }).mode === 'solo' ? ('solo' as const) : ('swarm' as const)
+    await update($, demoAtom, () => false)
+    await update($, modeAtom, () => mode)
+    await update($, cursorAtom, () => null)
+    const isPlaced = await openBeside($).catch(() => false)
+    return { result: isPlaced ? `ok: the hive is open, ${mode}` : 'ok: the window is too narrow for the hive; /swarm opens it' }
   })
 
   on('command.run', { command: 'swarm' }, async ($, e) => {
@@ -130,12 +180,17 @@ export const register: Register = on => {
       await seek($, null)
       return { text: 'The hive holds only the agents still at work.' }
     }
-    await update($, cursorAtom, () => null)
+    const isDemo = args === 'demo'
+    await update($, demoAtom, () => isDemo)
+    await update($, cursorAtom, () => (isDemo ? 0 : null))
+    await update($, playingAtom, () => isDemo)
+    if (!isDemo) await update($, modeAtom, () => 'swarm')
     const isSide = args === 'side'
     // A task is best watched beside the chat; the hive alone gets the whole window.
-    const hasTask = args !== '' && !isSide
-    await $.ui.open({ id: PANE, title: 'Swarm', closeOnEscape: true, rows: 40, columns: 72, ...(isSide || hasTask ? {} : { placement: 'full' as const, focus: true as const }) })
+    const hasTask = args !== '' && !isSide && !isDemo
+    await $.ui.open({ id: PANE, title: 'Hive', closeOnEscape: true, rows: 40, columns: 72, ...(isSide || hasTask ? {} : { placement: 'full' as const, focus: true as const }) })
     await wake($)
+    if (isDemo) return { text: 'A sample run is playing. Escape goes back to the chat.' }
     if (!hasTask) return { text: isSide ? 'The hive is open beside the chat.' : 'The hive is open. Escape goes back to the chat.' }
     $.clock.after(0, () => void $.prompt.submit({ text: brief(args), asUser: true }).catch(() => $.ui.toast('The swarm could not start.')))
     return { text: 'Swarm started. Each agent gets a cell as it sets off.' }
@@ -143,6 +198,10 @@ export const register: Register = on => {
 
   on('agent.spawn', async ($, e, next) => {
     const started = await next(e)
+    if (started.deny === undefined && started.agentId) {
+      await update($, demoAtom, () => false).catch(() => undefined)
+      await update($, modeAtom, () => 'swarm').catch(() => undefined)
+    }
     if (started.deny === undefined && started.agentId) await note($, { kind: 'start', id: started.agentId, text: e.description, type: e.subagentType }).catch(() => undefined)
     return started
   })
@@ -150,9 +209,10 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const input = e as unknown as Record<string, unknown>
     if (e.tool === 'SendMessage' && typeof input.to === 'string') void note($, { kind: 'message', id: input.to.split(' ')[0]!, text: '' }).catch(() => undefined)
-    const id = e.agentId
-    if (!id) return next(e)
+    if (OWN.test(e.tool) && e.tool !== STEP) return next(e)
+    const id = e.agentId ?? 'main'
     if (e.tool === STEP) {
+      if (!e.agentId) return next(e)
       const num = (v: unknown): number | undefined => (typeof v === 'number' && v >= 0 ? v : undefined)
       void note($, { kind: 'step', id, text: typeof input.note === 'string' ? input.note : '', done: num(input.done), total: num(input.total) }).catch(() => undefined)
       return next(e)
@@ -166,8 +226,17 @@ export const register: Register = on => {
     return ran
   }).catch(($, e, next) => next(e))
 
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      isMainBusy = true
+      void wake($).catch(() => undefined)
+    }
+    return next(e)
+  })
+
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
+    if (e.agentId === undefined) isMainBusy = false
     if (e.agentId) await note($, { kind: e.reason === 'answer' ? 'done' : 'failed', id: e.agentId, text: '' }).catch(() => undefined)
     return done
   })
@@ -178,18 +247,23 @@ export const register: Register = on => {
       return <Text dimColor>The hive draws in the terminal.</Text>
     }
     const { Box, Text, Button, Raster } = $.ui.resolve(e)
-    const events = await read($, eventsAtom)
+    const isDemo = await read($, demoAtom)
+    const events = await shown($)
     const cursor = await read($, cursorAtom)
     const isPlaying = await read($, playingAtom)
     const frame = await read($, frameAtom)
     const count = cursor ?? events.length
     const bees = beesAt(events, count)
-    const queued = cursor === null ? await queuedNow($, new Set(beesAt(events, events.length).map(b => b.title.toLowerCase()))) : []
+    const isSolo = !isDemo && bees.length === 0 && (await read($, modeAtom)) === 'solo'
+    const plan = cursor === null && !isDemo ? await planNow($, new Set(beesAt(events, events.length).map(b => b.title.toLowerCase()))) : NO_PLAN
+    const queued = isSolo ? [] : plan.queued
     const cells = cellsOf(bees, queued)
+    const queen = queenAt(events, count)
     const working = bees.filter(b => b.status === 'working').length
     const done = bees.filter(b => b.status === 'done').length
-    const files = bees.flatMap(b => b.files.map(path => ({ path, by: b.title })))
-    if (timer === null && (working > 0 || isPlaying)) $.clock.after(0, () => void wake($).catch(() => undefined))
+    const files = [...queen.files.map(path => ({ path, by: 'Main session' })), ...bees.flatMap(b => b.files.map(path => ({ path, by: b.title })))]
+    const isBusy = working > 0 || (cursor === null && !isDemo && isMainBusy)
+    if (timer === null && (isBusy || isPlaying)) $.clock.after(0, () => void wake($).catch(() => undefined))
 
     const columns = Math.max(30, Math.min(200, e.props.bodyColumns))
     const LISTED = 4
@@ -205,8 +279,9 @@ export const register: Register = on => {
       <Box key="swarm-head" flexDirection="row" justifyContent="space-between" paddingX={1}>
         <Box flexDirection="row" gap={1}>
           <Text color={FG} bold>
-            Swarm
+            {isDemo ? 'Hive · sample run' : 'Hive'}
           </Text>
+          {isSolo && chip(isBusy ? 'main session working' : 'main session', '#000000', '#ffd75f')}
           {working > 0 && chip(`${working} working`, '#000000', '#ffd75f')}
           {done > 0 && chip(`${done} done`, '#000000', GREEN)}
           {queued.length > 0 && chip(`${queued.length} queued`, FG, '#444444')}
@@ -215,11 +290,11 @@ export const register: Register = on => {
       </Box>
     )
 
-    if (cells.length === 0) {
+    if (cells.length === 0 && !isSolo && events.length === 0) {
       return (
         <Box flexDirection="column" rowGap={1}>
           {head}
-          <Raster key="hive" columns={columns} rows={16} cells={drawHive({ columns, rows: 16, cells: [], lit: new Map(), frame: 0, queen: 'No bees out', isBusy: false })} />
+          <Raster key="hive" columns={columns} rows={16} cells={drawHive({ columns, rows: 16, cells: [], lit: new Map(), frame: 0, queen: 'No bees out', ratio: 0, now: '', files: 0, isBusy: false })} />
           <Box flexDirection="column" alignItems="center">
             <Text color={FG}>Agents show up here as soon as they start.</Text>
             <Text color={MUTED}>Type /swarm and a task to send some out.</Text>
@@ -272,7 +347,18 @@ export const register: Register = on => {
               key="hive"
               columns={columns}
               rows={rows}
-              cells={drawHive({ columns, rows, cells, lit: lights, frame, queen: `${done} of ${bees.length + queued.length} done`, isBusy: working > 0 })}
+              cells={drawHive({
+                columns,
+                rows,
+                cells,
+                lit: lights,
+                frame,
+                queen: cells.length > 0 ? `${done} of ${bees.length + queued.length} done` : plan.total > 0 ? `${plan.done} of ${plan.total} steps` : isBusy ? 'working' : 'ready',
+                ratio: plan.total > 0 ? plan.ratio : bees.length > 0 ? done / bees.length : 0,
+                now: isBusy ? queen.now : '',
+                files: queen.files.length,
+                isBusy,
+              })}
             />
           ) : (
             <Box flexDirection="column" paddingX={1}>

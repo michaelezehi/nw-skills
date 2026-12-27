@@ -5,9 +5,10 @@ import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { SwarmEvent } from '../types'
 import { DEMO } from './demo'
-import { addEvent, beesAt, cellsOf, lit, queenAt } from './events'
+import { addEvent, addSaid, beesAt, cellsOf, lit, pageOf, queenAt } from './events'
 import type { Queued } from './events'
 import { drawHive, layout } from './hive'
+import { groupView, pageView } from './page'
 
 const eventsAtom = atom({ plugin: 'swarm', key: 'events' } as const, [] as SwarmEvent[])
 const cursorAtom = atom({ plugin: 'swarm', key: 'cursor' } as const, null as number | null)
@@ -16,12 +17,15 @@ const frameAtom = atom({ plugin: 'swarm', key: 'frame' } as const, 0)
 const modeAtom = atom({ plugin: 'swarm', key: 'mode' } as const, 'swarm' as 'swarm' | 'solo')
 const demoAtom = atom({ plugin: 'swarm', key: 'isDemo' } as const, false)
 const isOpenAtom = atom({ plugin: 'swarm', key: 'isOpen' } as const, false)
+const pickedAtom = atom({ plugin: 'swarm', key: 'picked' } as const, null as string | null)
+const overAtom = atom({ plugin: 'swarm', key: 'over' } as const, null as string | null)
+const unfoldedAtom = atom({ plugin: 'swarm', key: 'unfolded' } as const, [] as string[])
 const FLOW = { plugin: 'savvy-progress', key: 'flow' } as const
 
 const PANE = 'swarm'
 const OPEN = 'mcp__swarm__open'
 /** Calls that run the hive or the progress bar say nothing about the work. */
-const OWN = /^mcp__(swarm|savvy-progress)__|^ToolSearch$/
+const OWN = /^mcp__(swarm|savvy-progress)__|^(ToolSearch|SubagentHandback)$/
 const FRAME_MS = 200
 /** Frames each event of a replay stays up. */
 const HOLD = 4
@@ -30,6 +34,7 @@ const STEP = 'mcp__savvy-progress__step'
 const SEEK = 32
 /** What a person can type and press, at the foot of the hive. */
 const HELP: readonly [string, string][] = [
+  ['click a cell', 'see all it is doing'],
   ['/swarm <task>', 'split a job across agents'],
   ['/swarm', 'full screen'],
   ['/swarm side', 'beside the chat'],
@@ -46,6 +51,10 @@ const MUTED = '#8a8a8a'
 const FAINT = '#585858'
 const GREEN = '#87d75f'
 
+const PAD = 'hive-pad'
+/** Tells one call from another, so its end finds its start. */
+let calls = 0
+
 /** Running while the hive is on screen and something in it moves. */
 let timer: Timer | null = null
 /** A turn of the main session is running. */
@@ -59,6 +68,20 @@ export function sayTool(tool: string, input: Record<string, unknown>): string {
   const target = ['file_path', 'notebook_path', 'pattern', 'query', 'url', 'skill'].map(k => input[k]).find((v): v is string => typeof v === 'string')
   const words = typeof input.description === 'string' ? input.description : target ? short(target) : ''
   return words ? (typeof input.description === 'string' ? words : `${name} ${words}`) : name
+}
+
+/** Text as a terminal may show it: no escape codes, tabs as spaces, and only so much. */
+export const clean = (text: string, most: number): string => {
+  // eslint-disable-next-line no-control-regex
+  const plain = text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\t/g, '  ').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, '').trim()
+  return plain.length > most ? `${plain.slice(0, most)}…` : plain
+}
+
+/** The whole of a call: its command, path or question. */
+export function fullOf(input: Record<string, unknown>): string {
+  const say = ['command', 'file_path', 'notebook_path', 'url', 'query', 'pattern', 'skill', 'prompt'].map(k => input[k]).find((v): v is string => typeof v === 'string')
+  const where = typeof input.pattern === 'string' && typeof input.path === 'string' ? `  in ${input.path}` : ''
+  return say ? clean(say, 600) + where : ''
 }
 
 /** What `/swarm <task>` asks of Claude. */
@@ -92,6 +115,13 @@ async function openBeside($: EngineInterface): Promise<boolean> {
   const placed = await $.ui.open({ id: PANE, title: 'Hive', rows: 40, columns: 72 })
   await wake($)
   return placed.isPlaced
+}
+
+async function pick($: EngineInterface, id: string | null): Promise<void> {
+  await update($, unfoldedAtom, () => [])
+  await update($, overAtom, () => null)
+  await update($, pickedAtom, () => id)
+  await wake($)
 }
 
 async function isOnScreen($: EngineInterface): Promise<boolean> {
@@ -181,6 +211,7 @@ export const register: Register = on => {
     const mode = (e as unknown as { mode?: unknown }).mode === 'solo' ? ('solo' as const) : ('swarm' as const)
     await update($, demoAtom, () => false)
     await update($, modeAtom, () => mode)
+    await pick($, null)
     await update($, cursorAtom, () => null)
     const isPlaced = await openBeside($).catch(() => false)
     return { result: isPlaced ? `ok: the hive is open, ${mode}` : 'ok: the window is too narrow for the hive; /swarm opens it' }
@@ -197,6 +228,7 @@ export const register: Register = on => {
       return { text: 'The hive holds only the agents still at work.' }
     }
     const isDemo = args === 'demo'
+    await pick($, null)
     await update($, demoAtom, () => isDemo)
     await update($, cursorAtom, () => (isDemo ? 0 : null))
     await update($, playingAtom, () => isDemo)
@@ -225,7 +257,7 @@ export const register: Register = on => {
       await update($, demoAtom, () => false).catch(() => undefined)
       await update($, modeAtom, () => 'swarm').catch(() => undefined)
     }
-    if (started.deny === undefined && started.agentId) await note($, { kind: 'start', id: started.agentId, text: e.description, type: e.subagentType }).catch(() => undefined)
+    if (started.deny === undefined && started.agentId) await note($, { kind: 'start', id: started.agentId, text: e.description, type: e.subagentType, model: started.model, full: clean(e.prompt ?? '', 4000) }).catch(() => undefined)
     return started
   })
 
@@ -241,13 +273,42 @@ export const register: Register = on => {
       return next(e)
     }
     const isWrite = WRITES.has(e.tool)
-    if (!isWrite) void note($, { kind: 'tool', id, text: sayTool(e.tool, input) }).catch(() => undefined)
+    const n = ++calls
+    const from = await $.clock.now()
+    if (!isWrite) void note($, { kind: 'tool', id, text: clean(sayTool(e.tool, input), 200), n, full: fullOf(input) }).catch(() => undefined)
     const ran = await next(e)
+    const ms = (await $.clock.now()) - from
+    const isError = ran.deny !== undefined || ran.isError === true
+    if (!isWrite) void update($, eventsAtom, list => list.map(x => (x.n === n ? { ...x, ms, ...(isError ? { isError } : {}) } : x))).catch(() => undefined)
     const path = input.file_path ?? input.notebook_path
     // Honey is for files that were written, not ones a refused call named.
-    if (isWrite && typeof path === 'string' && ran.deny === undefined && !ran.isError) void note($, { kind: 'file', id, text: path }).catch(() => undefined)
+    if (isWrite && typeof path === 'string' && ran.deny === undefined && !ran.isError) void note($, { kind: 'file', id, text: path, n, ms, full: path }).catch(() => undefined)
     return ran
   }).catch(($, e, next) => next(e))
+
+  // What the agent says between its calls, and what each request used.
+  on('turn.step', async function* ($, e, next) {
+    const since = await $.clock.now()
+    const step = yield* next(e)
+    const u = step.usage
+    const tokens = u ? u.input_tokens + u.output_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens : 0
+    const text = clean(step.answer ?? '', 1500)
+    if (text || tokens) {
+      const at = await $.clock.now()
+      await update($, eventsAtom, list => addSaid(list, { at, kind: 'say', id: e.agentId ?? 'main', text, tokens }, since, step.toolUses.length)).catch(() => undefined)
+    }
+    return step
+  })
+
+  on('ui.message', { element: PAD }, async ($, e, next) => {
+    const said = e.data as { pick?: unknown; over?: unknown } | null
+    const name = (v: unknown): string | null => (typeof v === 'string' ? v : null)
+    if (typeof said === 'object' && said !== null) {
+      if (name(said.pick) !== null) await pick($, name(said.pick))
+      else if ('over' in said && name(said.over) !== (await read($, overAtom))) await update($, overAtom, () => name(said.over))
+    }
+    return next(e)
+  })
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
@@ -264,7 +325,7 @@ export const register: Register = on => {
       // Drawn once more, so the hive says so.
       await update($, frameAtom, n => n + 1).catch(() => undefined)
     }
-    if (e.agentId) await note($, { kind: e.reason === 'answer' ? 'done' : 'failed', id: e.agentId, text: '' }).catch(() => undefined)
+    if (e.agentId) await note($, { kind: e.reason === 'answer' ? 'done' : 'failed', id: e.agentId, text: '', full: clean((typeof done?.text === 'string' && done.text) || e.answer || '', 6000) }).catch(() => undefined)
     return done
   })
 
@@ -273,7 +334,8 @@ export const register: Register = on => {
       const { Text } = $.ui.resolve(e)
       return <Text dimColor>The hive draws in the terminal.</Text>
     }
-    const { Box, Text, Button, Raster } = $.ui.resolve(e)
+    const ui = $.ui.resolve(e)
+    const { Box, Text, Button, Raster, Client } = ui
     const isDemo = await read($, demoAtom)
     const events = await shown($)
     const cursor = await read($, cursorAtom)
@@ -341,7 +403,7 @@ export const register: Register = on => {
         <Box flexDirection="column" rowGap={1}>
           {head}
           <Box flexDirection="row" justifyContent="center">
-          <Raster key="hive" columns={columns} rows={16} cells={drawHive({ columns, rows: 16, cells: [], lit: new Map(), frame: 0, queen: 'No bees out', ratio: 0, now: '', files: 0, isBusy: false })} />
+          <Raster key="hive" columns={columns} rows={16} cells={drawHive({ columns, rows: 16, cells: [], lit: new Map(), frame: 0, queen: 'Nobody out yet', ratio: 0, now: '', files: 0, isBusy: false })} />
           </Box>
           <Box flexDirection="column" alignItems="center">
             <Text color={FG}>Agents show up here as soon as they start.</Text>
@@ -352,8 +414,30 @@ export const register: Register = on => {
       )
     }
 
+    const picked = await read($, pickedAtom)
+    const open = picked === null ? undefined : cells.find(c => c.key === picked)
+    const page = picked === null ? null : pageOf(events, count, picked, isMainBusy && cursor === null && !isDemo)
+    const goTo = (id: string | null): void => void pick($, id).catch(() => undefined)
+    if (page) {
+      const lastAt = events[Math.max(0, count - 1)]?.at ?? 0
+      return pageView(ui, {
+        page,
+        crew: bees,
+        columns: Math.min(120, e.props.bodyColumns),
+        now: cursor === null && !isDemo ? await $.clock.now() : lastAt,
+        frame,
+        unfolded: await read($, unfoldedAtom),
+        pick: goTo,
+        unfold: k => void update($, unfoldedAtom, list => (list.includes(k) ? list.filter(x => x !== k) : [...list, k])).catch(() => undefined),
+        copy: (text, what) => void $.ui.copy({ text, surface: e.surface }).then(x => $.ui.toast(x.isCopied ? `${what} copied` : 'Could not copy here')).catch(() => undefined),
+      })
+    }
+    if (open) return groupView(ui, { title: open.title, bees: open.bees, queued: open.isQueued ? (open.key === 'queued' ? queued.map(q => q.title) : [open.title]) : [], pick: goTo })
+
     const lights = new Map([...lit(events, count, cursor === null ? await $.clock.now() : null)].map(([id, x]) => [id, { isHome: x.kind !== 'start' && x.kind !== 'message' }]))
-    const { r } = layout(columns, rows, cells.length)
+    const { r, at: middle, seats } = layout(columns, rows, cells.length)
+    const spots = [{ key: 'main', ...middle }, ...cells.map((c, i) => ({ key: c.key, ...seats[i]! }))]
+    const over = await read($, overAtom)
     const at = events[Math.max(0, count - 1)]?.at ?? 0
     const since = Math.max(0, Math.round((at - (events[0]?.at ?? 0)) / 1000))
     const key = (id: string, glyph: string, label: string, press: () => Promise<unknown>): JSX.Element => (
@@ -392,6 +476,7 @@ export const register: Register = on => {
         </Box>
         <Box key="swarm-hive" marginTop={1} flexDirection="row" justifyContent="center">
           {r >= 9 ? (
+            <Box width={columns} height={rows}>
             <Raster
               key="hive"
               columns={columns}
@@ -407,14 +492,21 @@ export const register: Register = on => {
                 now: isBusy ? queen.now : '',
                 files: queen.files.length,
                 isBusy,
+                over,
               })}
             />
+              <Box position="absolute" left={0} top={0} width={columns} height={rows}>
+                <Client key={PAD} module="./hive-pad.tsx" props={{ r, seats: spots }} width={columns} height={rows} />
+              </Box>
+            </Box>
           ) : (
             <Box flexDirection="column" paddingX={1}>
               {cells.map(c => (
-                <Text key={`row-${c.key}`} color={c.isQueued ? MUTED : FG} wrap="truncate-end">
-                  {`${c.isQueued ? '○' : c.done === c.total ? '✓' : '◐'} ${c.title}`}
-                </Text>
+                <Button key={`row-${c.key}`} label={c.title} plain onPress={() => goTo(c.key)}>
+                  <Text color={c.isQueued ? MUTED : FG} wrap="truncate-end">
+                    {`${c.isQueued ? '○' : c.done === c.total ? '✓' : '◐'} ${c.title}`}
+                  </Text>
+                </Button>
               ))}
             </Box>
           )}

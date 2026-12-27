@@ -23,9 +23,26 @@ export const MOST = 600
 export function addEvent(events: readonly SwarmEvent[], e: SwarmEvent): SwarmEvent[] {
   const next = [...events, e]
   if (next.length <= MOST) return next
-  const drop = next.findIndex(x => x.kind === 'tool')
+  const drop = next.findIndex(x => x.kind === 'tool' || x.kind === 'say')
   next.splice(drop < 0 ? 0 : drop, 1)
   return next
+}
+
+/**
+ * What an agent said, put before the calls it led to: the words are known only when the whole
+ * request is in, by when those calls have begun. `since` is when the request went out.
+ */
+export function addSaid(events: readonly SwarmEvent[], e: SwarmEvent, since: number, calls: number): SwarmEvent[] {
+  let to = events.length
+  let left = calls
+  for (let i = events.length - 1; i >= 0 && left > 0 && events[i]!.at >= since; i--) {
+    if (events[i]!.id !== e.id || (events[i]!.kind !== 'tool' && events[i]!.kind !== 'file' && events[i]!.kind !== 'step')) continue
+    to = i
+    left--
+  }
+  const at = to < events.length ? events[to]!.at : e.at
+  const next = addEvent(events.slice(0, to), { ...e, at })
+  return [...next, ...events.slice(to)]
 }
 
 /** Every bee as it stood after the first `count` events. */
@@ -50,7 +67,7 @@ export function beesAt(events: readonly SwarmEvent[], count: number): Bee[] {
       b.done = e.done ?? b.done
       b.total = e.total ?? b.total
     }
-    if (e.text) b.now = e.text
+    if (e.text && e.kind !== 'say') b.now = e.text
   }
   return [...bees.values()]
 }
@@ -99,7 +116,64 @@ export function queenAt(events: readonly SwarmEvent[], count: number): { now: st
   for (const e of events.slice(0, count)) {
     if (e.id !== 'main') continue
     if (e.kind === 'file' && !out.files.includes(e.text)) out.files.push(e.text)
-    if (e.text) out.now = e.text
+    if (e.text && e.kind !== 'say') out.now = e.text
   }
   return out
+}
+
+/** All there is to know of one agent, or of the main session as `main`. */
+export type Page = {
+  id: string
+  title: string
+  type: string
+  model: string
+  status: Bee['status'] | 'idle'
+  startedAt: number
+  /** When it ended, or null while it works. */
+  endedAt: number | null
+  brief: string
+  answer: string
+  /** The last thing it said of its own accord. */
+  says: string
+  done: number
+  total: number
+  note: string
+  calls: number
+  errors: number
+  tokens: number
+  files: string[]
+  /** What it did, newest first. */
+  log: SwarmEvent[]
+}
+
+export function pageOf(events: readonly SwarmEvent[], count: number, id: string, isMainBusy: boolean): Page | null {
+  const own = events.slice(0, count).filter(e => e.id === id)
+  const bee = beesAt(own, own.length)[0]
+  const start = own.find(e => e.kind === 'start')
+  if (id !== 'main' && (!bee || !start)) return null
+  const last = own[own.length - 1]
+  const status = bee ? bee.status : isMainBusy ? 'working' : 'idle'
+  const calls = own.filter(e => e.kind === 'tool' || e.kind === 'file')
+  const files = [...new Set(own.filter(e => e.kind === 'file').map(e => e.text))]
+  const says = own.filter(e => e.kind === 'say')
+  return {
+    id,
+    title: bee?.title || (id === 'main' ? 'Main session' : shortType(start?.type ?? '')),
+    type: id === 'main' ? 'main' : (start?.type ?? ''),
+    model: start?.model ?? '',
+    status,
+    startedAt: own[0]?.at ?? 0,
+    endedAt: status === 'working' ? null : (last?.at ?? 0),
+    brief: start?.full ?? '',
+    answer: status === 'done' || status === 'failed' ? (own.filter(e => e.kind === 'done' || e.kind === 'failed').at(-1)?.full ?? '') : '',
+    says: says.filter(e => e.text).at(-1)?.text ?? '',
+    done: bee?.done ?? 0,
+    total: bee?.total ?? 0,
+    note: own.filter(e => e.kind === 'step' && e.text).at(-1)?.text ?? '',
+    calls: calls.length,
+    errors: calls.filter(e => e.isError).length,
+    tokens: says.reduce((n, e) => n + (e.tokens ?? 0), 0),
+    files,
+    log: own.filter(e => e.kind !== 'start' && (e.kind !== 'say' || e.text)).reverse(),
+  }
 }

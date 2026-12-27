@@ -103,7 +103,7 @@
     {
       "name": "swarm",
       "source": "./mods/swarm",
-      "description": "Your agents as a hive: a bee per agent, cells that fill as work gets done, and a timeline to replay the run"
+      "description": "Your agents as a hive: a Claude crab per agent, cells you can click to see its work, edges that fill as work gets done, and a timeline to replay the run"
     }
   ]
 }

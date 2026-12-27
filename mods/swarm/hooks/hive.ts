@@ -1,5 +1,7 @@
 // The hive as terminal cells: two square pixels to a cell in half blocks, with words set over them.
 import type { Cell } from './events'
+import { CREW_H, CREW_W, coatOf, crab } from './crew'
+import type { Pose } from './crew'
 import { shortType } from './events'
 
 const CLEAR = 0x01000000
@@ -51,8 +53,19 @@ export class Canvas {
     })
   }
 
-  sprite(art: readonly string[], x: number, y: number, inks: Readonly<Record<string, number>>): void {
-    art.forEach((r, j) => [...r].forEach((ch, i) => inks[ch] !== undefined && this.dot(x + i, y + j, inks[ch]!)))
+  /** One of the crew with its middle at x, y, each of its pixels `scale` wide. */
+  crew(type: string, pose: Pose, frame: number, x: number, y: number, scale = 1): void {
+    const left = Math.round(x - (CREW_W * scale) / 2)
+    const top = Math.round(y - (CREW_H * scale) / 2)
+    for (const l of crab(type, pose, frame)) {
+      l.art.forEach((row, j) =>
+        [...row].forEach((ch, i) => {
+          const ink = l.inks[ch]
+          if (ink === undefined) return
+          for (let q = 0; q < scale * scale; q++) this.dot(left + (l.x + i) * scale + (q % scale), top + (l.y + j) * scale + Math.floor(q / scale), ink)
+        }),
+      )
+    }
   }
 
   cells(): string {
@@ -71,20 +84,6 @@ export class Canvas {
     return base64(new Uint8Array(data.buffer))
   }
 }
-
-const UP = ['.....ww.ww..', '.....wwwww..', '......www...', '..bbkbbkb...', '.bbbkbbkbb..', 'bebbkbbkbbs.', 'bbbbkbbkbb..', '..bbkbbkb...', '...k..k.....']
-const DOWN = ['............', '............', '....wwwwww..', '..bbwwwkb...', '.bbbkbbkbb..', 'bebbkbbkbbs.', 'bbbbkbbkbb..', '..bbkbbkb...', '...k..k.....']
-const REST = ['............', '............', '............', '..bbkwwkb...', '.bbbkwwkbb..', 'bkbbkbbkbbs.', 'bbbbkbbkbb..', '..bbkbbkb...', '............']
-const QUEEN_UP = ['.y.y.y...ww..ww..', '.yyyyy..wwww.www.', '.yyyyy..wwwwwww..', '..bbbbkkbbbkkb...', '.bbbbbkkbbbkkbb..', 'bbebbbkkbbbkkbbb.', 'bbebbbkkbbbkkbbbs', 'bbbbbbkkbbbkkbbb.', '.bbbbbkkbbbkkbb..', '..bbbbkkbbbkkb...', '....k...k...k....']
-const QUEEN_DOWN = ['.y.y.y...........', '.yyyyy...........', '.yyyyy..wwwwwwww.', '..bbbbkwwwwwkb...', '.bbbbbkkbbbkkbb..', 'bbebbbkkbbbkkbbb.', 'bbebbbkkbbbkkbbbs', 'bbbbbbkkbbbkkbbb.', '.bbbbbkkbbbkkbb..', '..bbbbkkbbbkkb...', '....k...k...k....']
-const CROWN = ['.....', 'y.y..', 'yyy..']
-const BEE_W = 12
-const BEE_H = 9
-
-/** What each kind of agent wears; any other takes one by its name, the same each time. */
-const COATS: Readonly<Record<string, number>> = { fable: 0xc792ea, heavy: 0xff8a5c, careful: 0xff9fd0, medium: 0x6fb7ff, light: 0x6fe3a1, Explore: 0x5fe0e0 }
-const SPARE = [0xb388ff, 0xff8ac2, 0x7fd8ff, 0xa5e887, 0xffb46b, 0x8fa8ff]
-export const coatOf = (type: string): number => COATS[shortType(type)] ?? SPARE[[...type].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7) % SPARE.length]!
 
 const GREEN = 0x87c36b
 const RED = 0xff8787
@@ -112,7 +111,7 @@ const GAP = 1.06
 
 type Point = { x: number; y: number }
 
-/** The hive's radius and middle for a canvas; a radius under 9 leaves no room for a bee. */
+/** The hive's radius and middle for a canvas; a radius under 9 leaves no room for a crab. */
 export function layout(columns: number, rows: number, cells: number): { r: number; at: Point; seats: Point[] } {
   // Alone, the main session's cell stands in the middle and is not blown up to fill the window.
   if (cells === 0) return { r: Math.min(22, (columns - 2) / (2 * GAP), (rows * 2 - 2) / (2 * SIN60 * GAP)), at: { x: columns / 2, y: rows }, seats: [] }
@@ -177,6 +176,8 @@ export type HiveInput = {
   now: string
   files: number
   isBusy: boolean
+  /** The cell under the pointer. */
+  over?: string | null
 }
 
 export function drawHive(p: HiveInput): string {
@@ -190,7 +191,9 @@ export function drawHive(p: HiveInput): string {
     const isDone = cell.total > 0 && cell.done === cell.total && !cell.isQueued
     const isLive = cell.bees.some(b => b.status === 'working')
     const run = (p.frame % 48) / 48
-    hexagon(c, seat, inner, isDone ? FILL_DONE : FILL, t => {
+    const isOver = p.over === cell.key
+    hexagon(c, seat, inner, mix(isDone ? FILL_DONE : FILL, 0xffffff, isOver ? 0.1 : 0), t => {
+      if (isOver) return 0xffffff
       if (cell.bees.some(b => b.status === 'failed')) return RED
       if (t <= cell.ratio && cell.ratio > 0) return GREEN
       // While it works, a glint goes round the edge that is left to fill.
@@ -198,11 +201,13 @@ export function drawHive(p: HiveInput): string {
       return mix(EDGE, coatOf(cell.bees[0]?.type ?? ''), near)
     })
     const n = Math.min(3, cell.bees.length)
-    cell.bees.slice(0, n).forEach((b, k) => spots.set(b.id, { x: seat.x + (k - (n - 1) / 2) * Math.min(BEE_W + 3, (r * 1.5) / n), y: seat.y + r * 0.12 }))
+    cell.bees.slice(0, n).forEach((b, k) => spots.set(b.id, { x: seat.x + (k - (n - 1) / 2) * Math.min(CREW_W + 3, (r * 1.5) / n), y: seat.y + r * 0.12 }))
   })
   const isDone = p.ratio >= 1
   const lap = (p.frame % 48) / 48
-  hexagon(c, at, inner, isDone && !p.isBusy ? FILL_DONE : FILL_QUEEN, t => {
+  const isOver = p.over === 'main'
+  hexagon(c, at, inner, mix(isDone && !p.isBusy ? FILL_DONE : FILL_QUEEN, 0xffffff, isOver ? 0.1 : 0), t => {
+    if (isOver) return 0xffffff
     if (t <= p.ratio && p.ratio > 0) return GREEN
     const near = p.isBusy ? Math.max(0, 1 - Math.min(Math.abs(t - lap), 1 - Math.abs(t - lap)) * 7) : 0
     return mix(p.isBusy ? AMBER : EDGE, 0xfff0c0, near)
@@ -216,7 +221,7 @@ export function drawHive(p: HiveInput): string {
     }
   }
 
-  const beat = Math.floor(p.frame / 2) % 2 === 0
+  const scale = r >= 22 ? 2 : 1
   p.cells.forEach((cell, i) => {
     const seat = seats[i]!
     const room = Math.floor(r * 1.25)
@@ -225,7 +230,7 @@ export function drawHive(p: HiveInput): string {
     title.forEach((t, k) => c.say(seat.x, top + k * 2, t, cell.isQueued ? MUTED : FG, room))
     if (cell.bees.length > 1) c.say(seat.x, top + title.length * 2, `${cell.done}/${cell.total}`, MUTED, room)
     if (cell.isQueued) {
-      c.sprite(REST, seat.x - BEE_W / 2, seat.y - BEE_H / 2 + r * 0.12, { b: 0x4a4a5a, k: 0x33333f, w: 0x5a5a6a, s: 0x33333f })
+      c.crew('other', 'queued', 0, seat.x, seat.y + r * 0.12, scale)
       c.say(seat.x, seat.y + r * 0.6, 'queued', AMBER, room)
       return
     }
@@ -233,32 +238,25 @@ export function drawHive(p: HiveInput): string {
       const spot = spots.get(b.id)!
       const isLive = b.status === 'working'
       const hover = isLive ? Math.round(1.4 * Math.sin((p.frame + k * 5 + i * 3) / 3)) : 0
-      const coat = coatOf(b.type)
-      const inks =
-        b.status === 'done'
-          ? { b: mix(coat, 0x6a6a78, 0.62), k: 0x2c2c36, w: 0x7a7a88, s: 0x55555f, e: 0x9a9aa6 }
-          : { b: b.status === 'failed' ? RED : coat, k: 0x1a1a22, w: 0xd8e4f4, s: 0x1a1a22, e: 0xffffff }
-      c.sprite(isLive ? (beat ? UP : DOWN) : REST, spot.x - BEE_W / 2, spot.y - BEE_H / 2 + hover, inks)
+      c.crew(b.type, b.status, p.frame + k * 3 + i * 5, spot.x, spot.y + hover, cell.bees.length > 1 ? 1 : scale)
       if (cell.bees.length > 1 || r < 11) continue
       const words = b.status === 'done' ? 'done' : b.status === 'failed' ? 'stopped early' : b.total > 0 ? `${b.done}/${b.total} ${b.now}` : b.now || shortType(b.type)
       c.say(seat.x, seat.y + r * 0.52, words, b.status === 'done' ? GREEN : b.status === 'failed' ? RED : MUTED, Math.floor(r * 1.15))
-      // A drop of honey for each file it wrote.
+      // A sheet of paper for each file it wrote.
       const drops = Math.min(8, b.files.length)
       for (let d = 0; d < drops; d++) {
         const x = seat.x + (d - (drops - 1) / 2) * 3
         const y = seat.y + r * 0.7
-        c.dot(x, y, HONEY)
-        c.dot(x - 0.5, y + 1, HONEY)
-        c.dot(x + 0.5, y + 1, mix(HONEY, 0xffffff, 0.4))
+        for (let q = 0; q < 4; q++) c.dot(Math.round(x) + (q % 2), y + (q >> 1), q === 1 ? HONEY : 0xf4f1e4)
       }
     }
     if (cell.bees.length > 3) c.say(seat.x, seat.y + r * 0.62, `+${cell.bees.length - 3} more`, MUTED, room)
   })
 
-  const gold = { b: 0xffc857, k: 0x6a3a1a, w: 0xc8d4e8, y: 0xffe08a, s: 0x6a3a1a, e: 0x1a1a22 }
   const bob = p.isBusy ? Math.round(Math.sin(p.frame / 4)) : 0
+  const pose = p.isBusy ? 'working' : 'idle'
   if (r >= 14) {
-    c.sprite(p.isBusy && !beat ? QUEEN_DOWN : QUEEN_UP, at.x - 8, at.y - 7 + bob, gold)
+    c.crew('main', pose, p.frame, at.x, at.y - (scale === 2 ? 3 : 1) + bob, scale)
     c.say(at.x, at.y + r * 0.42, 'Main session', FG, Math.floor(r * 1.4))
     c.say(at.x, at.y + r * 0.42 + 2, p.queen, MUTED, Math.floor(r * 1.3))
     if (p.cells.length === 0) {
@@ -266,10 +264,15 @@ export function drawHive(p: HiveInput): string {
       if (p.files > 0) c.say(at.x, at.y + r * 0.42 + 5, `${p.files} ${p.files === 1 ? 'file' : 'files'} made`, HONEY, Math.floor(r * 1.1))
     }
   } else {
-    // No room for the big one: a bee in gold, with a crown.
-    c.sprite(CROWN, at.x - BEE_W / 2 + 1, at.y - BEE_H / 2 - 1 + bob, gold)
-    c.sprite(p.isBusy && !beat ? DOWN : UP, at.x - BEE_W / 2, at.y - BEE_H / 2 - 1 + bob, gold)
+    c.crew('main', pose, p.frame, at.x, at.y - 1 + bob)
     c.say(at.x, at.y + r * 0.55, p.queen, FG, Math.floor(r * 1.2))
   }
   return c.cells()
+}
+
+/** One of the crew alone, for the head of its page. */
+export function portrait(type: string, pose: Pose, frame: number): { columns: number; rows: number; cells: string } {
+  const c = new Canvas(CREW_W + 3, 5)
+  c.crew(type, pose, frame, CREW_W / 2, 5)
+  return { columns: c.columns, rows: c.rows, cells: c.cells() }
 }

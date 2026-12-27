@@ -1,4 +1,4 @@
-export type SwarmEventKind = 'start' | 'tool' | 'file' | 'step' | 'message' | 'done' | 'failed'
+export type SwarmEventKind = 'start' | 'say' | 'tool' | 'file' | 'step' | 'message' | 'done' | 'failed'
 
 /** One thing that happened, as the timeline replays it. */
 export type SwarmEvent = {
@@ -11,6 +11,15 @@ export type SwarmEvent = {
   type?: string
   done?: number
   total?: number
+  /** Which call this was, so its end can find it. */
+  n?: number
+  /** All of it: a whole command or path, an agent's instructions, its answer. */
+  full?: string
+  model?: string
+  ms?: number
+  isError?: boolean
+  /** Tokens the request that said this used. */
+  tokens?: number
 }
 
 declare module 'claude-code' {
@@ -28,6 +37,11 @@ declare module 'claude-code' {
       isDemo: boolean
       /** The hive is open, so another mod's agents panel can stay shut. */
       isOpen: boolean
+      /** The cell whose page is open: an agent's id, `main`, or a kind of agent; null for the hive. */
+      picked: string | null
+      over: string | null
+      /** Parts of the page opened out: `brief`, `answer` or a call's number. */
+      unfolded: string[]
     }
   }
 }

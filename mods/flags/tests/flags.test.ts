@@ -3,7 +3,7 @@ import type { On } from 'claude-code'
 
 import { COLORS, colorOf, flagCells } from '../hooks/flag'
 import { CHORDS } from '../hooks/register'
-import { foldOf, inOrder, step, titleOf, withMark } from '../hooks/marks'
+import { foldOf, inOrder, settle, step, titleOf, withMark } from '../hooks/marks'
 
 const m = (id: string, text = id) => ({ id, text })
 const LONG = Array.from({ length: 9 }, (_, i) => `line ${i + 1}`).join('\n')
@@ -14,6 +14,12 @@ describe('marks', () => {
     expect(inOrder([m('c'), m('a'), m('x')], ['a', 'b', 'c']).map(x => x.id)).toEqual(['a', 'c', 'x'])
     // Ids the chat does not know leave the order as it was.
     expect(inOrder([m('c'), m('a')], ['z']).map(x => x.id)).toEqual(['c', 'a'])
+  })
+
+  test('a message drawn under a passing id, then its own, is one; the same words sent twice are two', () => {
+    expect(settle([m('tmp', 'go'), m('a', 'go')], ['a']).map(x => x.id)).toEqual(['a'])
+    expect(settle([m('a', 'go'), m('b', 'go')], ['a', 'b']).map(x => x.id)).toEqual(['a', 'b'])
+    expect(settle([m('t1', 'go'), m('t2', 'go'), m('t3', 'stop')], []).map(x => x.id)).toEqual(['t2', 't3'])
   })
 
   test('up from the foot is the newest, up stops at the first, down past the newest is the foot', () => {

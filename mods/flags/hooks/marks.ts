@@ -18,6 +18,21 @@ export function inOrder(marks: readonly Mark[], ids: readonly string[]): Mark[] 
     .map(x => x.m)
 }
 
+/**
+ * `marks` with one for each message. A message is first drawn under a passing id, then under
+ * the one the chat stores: the passing one goes once the stored one is here, or, where the
+ * chat lists neither, once the same words follow straight after it.
+ */
+export function settle(marks: readonly Mark[], ids: readonly string[]): Mark[] {
+  const stored = new Set(ids)
+  return marks.filter((m, i) => {
+    if (stored.has(m.id)) return true
+    if (marks.some(o => stored.has(o.id) && o.text === m.text)) return false
+    const next = marks[i + 1]
+    return !(next && next.text === m.text)
+  })
+}
+
 /** Where an arrow goes from `at`: up from the foot is the newest, down past the newest is the foot (null). */
 export function step(marks: readonly Mark[], at: string, by: -1 | 1): Mark | null {
   const i = marks.findIndex(m => m.id === at)

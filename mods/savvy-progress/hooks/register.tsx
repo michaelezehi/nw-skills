@@ -10,9 +10,10 @@ import { digestRows } from './summary'
 import { H, agentSvg, compactSvg, headerHeight, headerSvg, plannedSvg, rowSvg } from './svg'
 import { costOf, windowOf } from './pricing'
 import { filesRows, filesUnder, keepFilesShut, noteFiles } from './files'
-import { NOW_ROWS, isMainBusy, mainCallDone, mainCallStart, mainTurnDone, nowOver, registerNow } from './now'
+import { NOW_ROWS, isMainBusy, mainCallDone, mainCallStart, mainHead, mainTurnAt, mainTurnDone, nowOver, registerNow } from './now'
 import { BAR_PAD, board, isFoldedAt, norm, rowsOf } from './board'
 import { isSilent, plannedOf, staleOf } from './steps'
+import { PANEL_COLUMNS, STRIP_COLUMNS, STRIP_ROWS, strip } from './strip'
 import { paneRows, terminalPane } from './terminal'
 import type { Look } from './terminal'
 import { registerScene, sceneCall, sceneTrouble, sceneUnder, startScene } from './scene'
@@ -350,9 +351,10 @@ async function freeRoom($: EngineInterface, props: { bodyColumns: number; scroll
   return { columns: props.bodyColumns, rows: props.scroll.bodyRows - used }
 }
 
-// Opens the pane, or resizes an open one, tall enough for every card.
+// Opens the pane, or resizes an open one: tall enough for every card, or the slim strip.
 async function openPane($: EngineInterface): Promise<void> {
-  await $.ui.open({ id: PANE, title: tr().pane, rows: await rowsNeeded($) })
+  if ((await read($, panel)).isStrip) await $.ui.open({ id: PANE, title: tr().pane, rows: STRIP_ROWS, columns: STRIP_COLUMNS })
+  else await $.ui.open({ id: PANE, title: tr().pane, rows: await rowsNeeded($), columns: PANEL_COLUMNS })
 }
 
 // Takes what has gone stale off the panel. It stops no process: an agent that speaks up again
@@ -367,17 +369,19 @@ async function clearStale($: EngineInterface): Promise<void> {
   $.ui.toast(`Cleared ${[count(runs, 'silent agent'), count(steps, 'step')].filter(Boolean).join(' and ') || 'nothing'}`)
 }
 
-// Opens the agents pane, or closes it when it is up; true when it ends up open.
+// Opens the whole panel, or shrinks an open one to its strip.
+async function setStrip($: EngineInterface, isStrip: boolean): Promise<void> {
+  await update($, panel, prev => ({ ...prev, isStrip }))
+  await openPane($)
+}
+
+// Opens the agents pane, or shrinks it when it is up; true when it ends up open.
 async function togglePane($: EngineInterface): Promise<boolean> {
-  const isOpen = (await $.ui.panes()).some(p => p.id === PANE)
-  if (isOpen) {
-    await $.ui.close({ id: PANE })
-    return false
-  }
+  const isOpen = (await paneOf($)) !== undefined && !(await read($, panel)).isStrip
   const at = await $.clock.now()
   await update($, now, () => at)
-  await openPane($)
-  return true
+  await setStrip($, isOpen)
+  return !isOpen
 }
 
 // Opens or closes a finished card's digest, then fits the pane to it.
@@ -389,7 +393,9 @@ async function toggleOpen($: EngineInterface, id: string): Promise<void> {
   if ((await paneOf($))?.isPlaced) await openPane($)
 }
 
-async function autoOpen($: EngineInterface, key: string): Promise<void> {
+// Any work brings the panel up, once a turn, in the form the person left it: whole or the strip.
+async function autoOpen($: EngineInterface): Promise<void> {
+  const key = `turn-${await mainTurnAt($)}`
   const p = await read($, panel)
   if (p.autoOpenedFor === key) return
   // The hive already shows the agents, and one window beside the chat is enough.
@@ -397,7 +403,7 @@ async function autoOpen($: EngineInterface, key: string): Promise<void> {
   const hive = (await $.state.get({ plugin: 'swarm', key: 'isOpen' } as never).catch(() => undefined)) as { value?: unknown } | undefined
   if (hive?.value === true) return
   await update($, panel, prev => ({ ...prev, autoOpenedFor: key }))
-  void openPane($)
+  if (!(await paneOf($))?.isPlaced) await openPane($).catch(() => undefined)
 }
 
 export const register: Register = (on, options) => {
@@ -578,10 +584,7 @@ export const register: Register = (on, options) => {
     await update($, now, () => at)
     await update($, flow, p => (p ? { ...p, touchedAt: at } : p))
     kick()
-    // The pane opens itself for agents and nothing else: once a flow, so one the person closed
-    // stays closed. The plan and the main thread's own work are on the board above the prompt.
-    const f = await read($, flow)
-    await autoOpen($, f && !f.isFinished ? f.title : 'agents')
+    await autoOpen($)
     if ((await paneOf($))?.isPlaced) await openPane($)
     return started
   })
@@ -675,7 +678,10 @@ export const register: Register = (on, options) => {
 
   on('tool.call', async ($, e, next) => {
     const call = await mainCallStart($, e)
-    if (call) kick()
+    if (call) {
+      kick()
+      void autoOpen($).catch(() => undefined)
+    }
     void sceneCall($, e.tool).catch(() => undefined)
     const result = await next(e)
     if (result.deny === undefined && result.isError === true) sceneTrouble()
@@ -690,6 +696,29 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.open', async ($, e, next) => ((await keepFilesShut($, next.origin.plugin, e.focus, PANE)) ? undefined : next(e)))
+
+  // The person's close leaves the strip; closing the strip takes it away until there is work.
+  on('ui.close', async ($, e, next) => {
+    if (e.id !== PANE || e.origin.kind !== 'person' || (await read($, panel)).isStrip) return next(e)
+    await setStrip($, true)
+    // Answered without next, the pane stays.
+    return { value: undefined }
+  })
+
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
+    if (e.surface !== 'terminal' || !(await read($, panel)).isStrip) return next(e)
+    const at = await $.clock.now()
+    const list = live(await read($, agents), Math.max(at, await read($, now)))
+    const isBusy = await isMainBusy($)
+    return strip($.ui.resolve(e), {
+      head: await mainHead($),
+      isBusy,
+      running: list.filter(a => a.status === 'running' && !isSilent(a, at)).length,
+      stale: staleOf(await read($, flow), list, at, isBusy),
+      open: () => void setStrip($, false).catch(() => undefined),
+      clear: () => void clearStale($).catch(() => undefined),
+    })
+  })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => filesUnder($, e, await sceneUnder($, e, await freeRoom($, e.props), await nowOver($, e, await (async () => {
     const s = tr()

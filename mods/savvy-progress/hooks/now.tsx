@@ -91,6 +91,11 @@ export async function isMainBusy($: EngineInterface): Promise<boolean> {
   return (await read($, main)).isBusy
 }
 
+/** When this turn began, which tells one turn from the next. */
+export async function mainTurnAt($: EngineInterface): Promise<number> {
+  return (await read($, main)).turnAt
+}
+
 export async function mainTurnDone($: EngineInterface): Promise<void> {
   const at = await $.clock.now()
   await update($, main, p => ({ ...p, isBusy: false, active: [], lastTurnMs: p.turnAt ? at - p.turnAt : 0 }))
@@ -109,6 +114,13 @@ export const registerNow = (on: Parameters<Register>[0]): void => {
 type Ui = {
   Box: (p: Record<string, unknown>) => JSX.Element
   Text: (p: Record<string, unknown>) => JSX.Element
+}
+
+/** Whether Claude works or waits, and for how long, in a few words. */
+export async function mainHead($: EngineInterface): Promise<string> {
+  const m = await read($, main)
+  if (m.isBusy) return `Working ${fmtAgo((await $.clock.now()) - m.turnAt)}`
+  return m.lastTurnMs ? 'Waiting for you' : 'Ready'
 }
 
 /** The pane's body, agents first, with one line under it for what the main thread is doing. */

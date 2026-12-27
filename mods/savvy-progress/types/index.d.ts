@@ -68,6 +68,8 @@ export type Panel = {
   isCompact: boolean
   isDoneCollapsed: boolean
   autoOpenedFor: string
+  /** Closed by hand: the panel stands as a slim strip until opened again. */
+  isStrip?: boolean
   /** The rows of the board above the prompt are folded away. */
   isBoardFolded?: boolean
   /** Finished runs whose card is open to show its digest. */

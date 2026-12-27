@@ -6,7 +6,7 @@ import type { SwarmEvent } from '../types'
 import { DEMO } from '../hooks/demo'
 import { addSaid, pageOf } from '../hooks/events'
 import { cellAt } from '../hooks/hit'
-import { layout } from '../hooks/hive'
+import { layout, pack } from '../hooks/hive'
 import { clean, fullOf } from '../hooks/register'
 
 type Engine = Parameters<Parameters<typeof test>[1]>[0]
@@ -77,5 +77,20 @@ describe('page', () => {
     expect(JSON.stringify(await view.drawn())).toContain('The router lives in app/routes.ts.')
     await view.press({ key: 'page-back' })
     expect(await view.find({ key: 'hive' })).toBeDefined()
+  })
+})
+
+describe('shared cells', () => {
+  test('tiny ones never touch each other or leave the cell, at any size', () => {
+    for (let r = 11; r <= 22; r += 0.5) {
+      for (let n = 2; n <= 14; n++) {
+        const at = pack(r, n)
+        expect(at.length).toBeGreaterThan(1)
+        at.forEach((a, i) => {
+          for (const x of [a.x - 2.5, a.x + 2.5]) for (const y of [a.y - 2, a.y + 2]) expect(Math.abs(x) <= r - Math.abs(y) / Math.sqrt(3) + 0.01).toBe(true)
+          for (const b of at.slice(i + 1)) expect(Math.abs(a.x - b.x) >= 6 || Math.abs(a.y - b.y) >= 5).toBe(true)
+        })
+      }
+    }
   })
 })

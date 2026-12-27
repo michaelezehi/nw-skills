@@ -1,6 +1,6 @@
 {
   "name": "swarm",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Agents as a hive of Claude crabs. The main session wears the crown in the middle, each agent has a cell of its own and a hat for its kind, and a cell's edge fills as its work gets done. Click a cell to see all that agent is doing: its instructions, the call it is on, what it says, every call it made, its files and its answer. A timeline replays the run. /swarm opens it, /swarm <task> also asks Claude to split the task across agents",
   "types": "./types/index.d.ts",
   "author": {

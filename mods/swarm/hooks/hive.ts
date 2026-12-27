@@ -1,7 +1,7 @@
 // The hive as terminal cells: two square pixels to a cell in half blocks, with words set over them.
 import type { Cell } from './events'
-import { CREW_H, CREW_W, coatOf, crab } from './crew'
-import type { Pose } from './crew'
+import { CREW_W, SIZES, coatOf, crab, littleCrab } from './crew'
+import type { Pose, Size } from './crew'
 import { shortType } from './events'
 
 const CLEAR = 0x01000000
@@ -53,19 +53,15 @@ export class Canvas {
     })
   }
 
-  /** One of the crew with its middle at x, y, each of its pixels `scale` wide. */
-  crew(type: string, pose: Pose, frame: number, x: number, y: number, scale = 1): void {
-    const left = Math.round(x - (CREW_W * scale) / 2)
-    const top = Math.round(y - (CREW_H * scale) / 2)
-    for (const l of crab(type, pose, frame)) {
-      l.art.forEach((row, j) =>
-        [...row].forEach((ch, i) => {
-          const ink = l.inks[ch]
-          if (ink === undefined) return
-          for (let q = 0; q < scale * scale; q++) this.dot(left + (l.x + i) * scale + (q % scale), top + (l.y + j) * scale + Math.floor(q / scale), ink)
-        }),
-      )
-    }
+  /** One of the crew with its middle at x, y. */
+  crew(type: string, pose: Pose, frame: number, x: number, y: number, size: Size = 'full'): void {
+    const left = Math.round(x - SIZES[size].w / 2)
+    const top = Math.round(y - SIZES[size].h / 2)
+    for (const l of size === 'full' ? crab(type, pose, frame) : littleCrab(type, pose, frame, size)) this.sprite(l.art, l.inks, left + l.x, top + l.y)
+  }
+
+  private sprite(art: readonly string[], inks: Readonly<Record<string, number>>, left: number, top: number): void {
+    art.forEach((row, j) => [...row].forEach((ch, i) => inks[ch] !== undefined && this.dot(left + i, top + j, inks[ch]!)))
   }
 
   cells(): string {
@@ -114,13 +110,46 @@ type Point = { x: number; y: number }
 /** The hive's radius and middle for a canvas; a radius under 9 leaves no room for a crab. */
 export function layout(columns: number, rows: number, cells: number): { r: number; at: Point; seats: Point[] } {
   // Alone, the main session's cell stands in the middle and is not blown up to fill the window.
-  if (cells === 0) return { r: Math.min(22, (columns - 2) / (2 * GAP), (rows * 2 - 2) / (2 * SIN60 * GAP)), at: { x: columns / 2, y: rows }, seats: [] }
+  if (cells === 0) return { r: Math.min(18, (columns - 2) / (2 * GAP), (rows * 2 - 2) / (2 * SIN60 * GAP)), at: { x: columns / 2, y: rows }, seats: [] }
   const tall = cells > 4 ? 6 * SIN60 : cells > 2 ? 4 * SIN60 : 3 * SIN60
-  const r = Math.min(30, (columns - 2) / (5 * GAP), (rows * 2 - 2) / (tall * GAP))
+  const r = Math.min(22, (columns - 2) / (5 * GAP), (rows * 2 - 2) / (tall * GAP))
   // One or two cells sit above the queen, so the pair is centred as a whole.
   const at = { x: columns / 2, y: rows + (cells <= 2 ? (r * SIN60) / 2 : 0) }
   return { r, at, seats: SEATS.slice(0, cells).map(([x, y]) => ({ x: at.x + x * r * GAP, y: at.y + y * r * GAP })) }
 }
+
+/**
+ * Where up to `count` tiny ones stand in a shared cell, from its middle: rows as wide as the cell
+ * is at that height, none touching another or the edge. Past what fits, fewer come back; the count
+ * under the title still says how many there are. `lines` is the rows of words above them.
+ */
+export function pack(r: number, count: number, lines = 2): Point[] {
+  const { w, h } = SIZES.tiny
+  const from = -r * SIN60 + 3 + lines * 2 + h / 2
+  const until = r * SIN60 - 2 - h / 2
+  const widthAt = (y: number): number => Math.max(0, Math.floor((2 * (r - (Math.abs(y) + h / 2) / (2 * SIN60) - 1.5) + 1) / (w + 1)))
+  const fill = (top: number): number[] => {
+    const rows: number[] = []
+    let left = count
+    for (let y = top; y <= until && left > 0; y += h + 2) {
+      const n = Math.min(left, widthAt(y))
+      rows.push(n)
+      left -= n
+    }
+    return rows
+  }
+  const held = (rows: number[]): number => rows.reduce((a, b) => a + b, 0)
+  let top = from
+  let rows = fill(from)
+  // The rows sit in the middle of the room there is, where that holds as many in no more rows.
+  const middle = from + Math.max(0, until - from - (rows.length - 1) * (h + 2)) / 2
+  const centred = fill(middle)
+  if (held(centred) >= held(rows) && centred.length <= rows.length) [top, rows] = [middle, centred]
+  return rows.flatMap((n, i) => Array.from({ length: n }, (_, k) => ({ x: (k - (n - 1) / 2) * (w + 1), y: top + i * (h + 2) })))
+}
+
+/** Who is at work first, then who stopped early: those are the ones to see where not all fit. */
+const RANK = { working: 0, failed: 1, done: 2 } as const
 
 function hexagon(c: Canvas, at: Point, r: number, fill: number, edge: (t: number) => number): void {
   const h = r * SIN60
@@ -200,8 +229,9 @@ export function drawHive(p: HiveInput): string {
       const near = isLive ? Math.max(0, 1 - Math.min(Math.abs(t - run), 1 - Math.abs(t - run)) * 9) : 0
       return mix(EDGE, coatOf(cell.bees[0]?.type ?? ''), near)
     })
-    const n = Math.min(3, cell.bees.length)
-    cell.bees.slice(0, n).forEach((b, k) => spots.set(b.id, { x: seat.x + (k - (n - 1) / 2) * Math.min(CREW_W + 3, (r * 1.5) / n), y: seat.y + r * 0.12 }))
+    const crew = [...cell.bees].sort((x, y) => RANK[x.status] - RANK[y.status])
+    const places = crew.length === 1 ? [{ x: 0, y: r * 0.1 }] : pack(r, crew.length, wrap(cell.title, Math.floor(r * 1.25)).length + 1)
+    places.forEach((at, k) => spots.set(crew[k]!.id, { x: seat.x + at.x, y: seat.y + at.y }))
   })
   const isDone = p.ratio >= 1
   const lap = (p.frame % 48) / 48
@@ -221,7 +251,6 @@ export function drawHive(p: HiveInput): string {
     }
   }
 
-  const scale = r >= 22 ? 2 : 1
   p.cells.forEach((cell, i) => {
     const seat = seats[i]!
     const room = Math.floor(r * 1.25)
@@ -230,16 +259,18 @@ export function drawHive(p: HiveInput): string {
     title.forEach((t, k) => c.say(seat.x, top + k * 2, t, cell.isQueued ? MUTED : FG, room))
     if (cell.bees.length > 1) c.say(seat.x, top + title.length * 2, `${cell.done}/${cell.total}`, MUTED, room)
     if (cell.isQueued) {
-      c.crew('other', 'queued', 0, seat.x, seat.y + r * 0.12, scale)
+      c.crew('other', 'queued', 0, seat.x, seat.y + r * 0.1, 'small')
       c.say(seat.x, seat.y + r * 0.6, 'queued', AMBER, room)
       return
     }
-    for (const [k, b] of cell.bees.slice(0, 3).entries()) {
-      const spot = spots.get(b.id)!
+    const isShared = cell.bees.length > 1
+    for (const [k, b] of cell.bees.entries()) {
+      const spot = spots.get(b.id)
+      if (!spot) continue
       const isLive = b.status === 'working'
-      const hover = isLive ? Math.round(1.4 * Math.sin((p.frame + k * 5 + i * 3) / 3)) : 0
-      c.crew(b.type, b.status, p.frame + k * 3 + i * 5, spot.x, spot.y + hover, cell.bees.length > 1 ? 1 : scale)
-      if (cell.bees.length > 1 || r < 11) continue
+      const hover = isLive && !isShared ? Math.round(Math.sin((p.frame + i * 3) / 3)) : 0
+      c.crew(b.type, b.status, p.frame + k * 3 + i * 5, spot.x, spot.y + hover, isShared ? 'tiny' : 'small')
+      if (isShared || r < 11) continue
       const words = b.status === 'done' ? 'done' : b.status === 'failed' ? 'stopped early' : b.total > 0 ? `${b.done}/${b.total} ${b.now}` : b.now || shortType(b.type)
       c.say(seat.x, seat.y + r * 0.52, words, b.status === 'done' ? GREEN : b.status === 'failed' ? RED : MUTED, Math.floor(r * 1.15))
       // A sheet of paper for each file it wrote.
@@ -250,13 +281,12 @@ export function drawHive(p: HiveInput): string {
         for (let q = 0; q < 4; q++) c.dot(Math.round(x) + (q % 2), y + (q >> 1), q === 1 ? HONEY : 0xf4f1e4)
       }
     }
-    if (cell.bees.length > 3) c.say(seat.x, seat.y + r * 0.62, `+${cell.bees.length - 3} more`, MUTED, room)
   })
 
   const bob = p.isBusy ? Math.round(Math.sin(p.frame / 4)) : 0
   const pose = p.isBusy ? 'working' : 'idle'
   if (r >= 14) {
-    c.crew('main', pose, p.frame, at.x, at.y - (scale === 2 ? 3 : 1) + bob, scale)
+    c.crew('main', pose, p.frame, at.x, at.y - 1 + bob)
     c.say(at.x, at.y + r * 0.42, 'Main session', FG, Math.floor(r * 1.4))
     c.say(at.x, at.y + r * 0.42 + 2, p.queen, MUTED, Math.floor(r * 1.3))
     if (p.cells.length === 0) {

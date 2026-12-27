@@ -38,11 +38,30 @@ export const coatOf = (type: string): number => COATS[shortType(type)] ?? SPARE[
 
 export type Pose = 'working' | 'done' | 'failed' | 'queued' | 'idle'
 
+/** How large one is drawn: `tiny` where several share a cell, `small` alone in one, `full` for the main session. */
+export type Size = 'tiny' | 'small' | 'full'
+export const SIZES: Readonly<Record<Size, { w: number; h: number }>> = { tiny: { w: 5, h: 4 }, small: { w: 8, h: 6 }, full: { w: CREW_W, h: CREW_H } }
+
+const TINY = { hat: ['.hhh.'], stand: ['CkCkC', 'CCCCC', '.C.C.'], step: ['CkCkC', 'CCCCC', 'C...C'] }
+const SMALL = { hat: ['..hhhh..'], stand: ['.CCCCCC.', '.CkCCkC.', 'CCCCCCCC', '.CCCCCC.', '.C.CC.C.'], step: ['CCCCCCC.', '.CkCCkC.', '.CCCCCCC', '.CCCCCC.', 'C.C..C.C'] }
+
+const bodyInk = (pose: Pose): number => (pose === 'done' ? GREEN : pose === 'failed' ? 0xe06c6c : pose === 'queued' ? 0x6a5a56 : CLAY)
+
+/** A smaller one: no room for its own hat, so the hat's colour says what kind it is. */
+export function littleCrab(type: string, pose: Pose, frame: number, size: 'tiny' | 'small'): Layer[] {
+  const art = size === 'tiny' ? TINY : SMALL
+  const isUp = pose === 'working' && Math.floor(frame / 2) % 2 === 1
+  return [
+    { art: art.hat, inks: pose === 'queued' ? {} : { h: coatOf(type) }, x: 0, y: 0 },
+    { art: isUp ? art.step : art.stand, inks: { C: bodyInk(pose), k: INK }, x: 0, y: 1 },
+  ]
+}
+
 /** One of the crew as layers, from its top left. `type` is `main` for the main session, which wears the crown. */
 export function crab(type: string, pose: Pose, frame: number): Layer[] {
   const hat = type === 'main' ? CROWN : (HATS[shortType(type)] ?? HATS.other!)
   const body = pose === 'working' ? (Math.floor(frame / 2) % 2 ? STEP_A : STEP_B) : pose === 'queued' ? SLEEP : STAND
-  const clay = pose === 'done' ? GREEN : pose === 'failed' ? 0xe06c6c : pose === 'queued' ? 0x6a5a56 : CLAY
+  const clay = bodyInk(pose)
   const layers: Layer[] = [
     { art: body, inks: { C: clay, k: INK }, x: 0, y: 2 },
     { art: hat.art, inks: pose === 'queued' ? {} : hat.inks(coatOf(type)), x: 0, y: 0 },

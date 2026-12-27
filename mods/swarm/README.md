@@ -2,7 +2,7 @@
 
 Shows the agents of a Claude Code session as a hive.
 
-- The main session is the crab with the crown in the middle. Each agent is a crab in its own cell with a hat for its kind, and it turns green with a flag when done; past six, agents share a cell a kind.
+- The main session is the crab with the crown in the middle. Each agent is a crab in its own cell with a hat for its kind, and it turns green with a flag when done; past six, agents share a cell a kind, as small crabs in rows, the ones at work first.
 - Click a cell to open that agent's page: status, time, calls and tokens, a progress bar when it reports steps, the call it is on with the whole command, what it says between calls, what it was asked to do, its files, its answer, and every call newest first. Click a call to see it whole. `‹ All agents` goes back.
 - A cell's edge fills green as its agent reports steps, and turns red if the agent stops early. Tasks still queued sleep in grey cells (with the savvy-progress mod).
 - A line lights blue when an agent is sent out or written to, and green when it works or reports back. Each file an agent writes adds a sheet of paper, and the newest are listed under the hive. Click one to copy its path.

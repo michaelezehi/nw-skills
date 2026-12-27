@@ -7,7 +7,7 @@ import type { Callout, CalloutKind, Look, Palette } from '../types'
 
 import { ART, picture } from './art'
 import { button } from './button'
-import type { Table } from './button'
+import type { ButtonSpec, Table } from './button'
 import { CARD, FIELD, INK, LINE, fillOf, neutral } from './palette'
 import { plain } from './parse'
 
@@ -22,6 +22,8 @@ export type BandInput = {
   columns: number
   /** Rows the band may take; a card too tall for them draws its buttons on one row each. */
   maxRows: number
+  /** False in a reply, where a field never gets the keys and a hotkey never fires. */
+  hasFields: boolean
   /** Dots to show for each SECRET's field, by its index in `open`. */
   masked: Record<number, number>
   show: (index: number) => void
@@ -96,6 +98,10 @@ export function orderOptions(c: Callout): { text: string; isPick: boolean }[] {
  * so a message starting "1." would answer the band instead of reaching the chat.
  */
 export function band(p: BandInput): JSX.Element | null {
+  const press = (spec: ButtonSpec): JSX.Element => {
+    const { hotkey, isFirst, ...rest } = spec
+    return button(p.ui, p.hasFields ? spec : rest)
+  }
   const { Box, Text, Button, Input } = p.ui
   if (p.open.length === 0) return null
   const order = [...p.open.entries()].sort(([a, x], [b, y]) => RANK[x.kind] - RANK[y.kind] || a - b)
@@ -124,7 +130,7 @@ export function band(p: BandInput): JSX.Element | null {
   const art = hasArt && !isTight ? pictureOf(p.ui, c.kind, fill) : null
   const look: Look = isTight && p.look === 'round' ? 'flat' : p.look
 
-  const later = button(p.ui, { key: `later-${i}`, label: 'Not now', look, hotkey: 'x', onPress: () => p.dismiss(i) })
+  const later = press({ key: `later-${i}`, label: 'Not now', look, hotkey: 'x', onPress: () => p.dismiss(i) })
   const row = (...children: (JSX.Element | null)[]): JSX.Element => (
     <Box key={`answers-${i}`} flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={2}>
       {children}
@@ -134,17 +140,17 @@ export function band(p: BandInput): JSX.Element | null {
   let answers: JSX.Element
   if (c.kind === 'action') {
     answers = row(
-      button(p.ui, { key: `done-${i}`, label: 'Done', look, fill, hotkey: 'd', isFirst: true, onPress: () => p.answer(i, `Done: ${c.title}`) }),
+      press({ key: `done-${i}`, label: 'Done', look, fill, hotkey: 'd', isFirst: true, onPress: () => p.answer(i, `Done: ${c.title}`) }),
       later,
     )
   } else if (c.kind === 'review') {
-    answers = row(button(p.ui, { key: `seen-${i}`, label: 'Seen', look, fill, hotkey: 's', isFirst: true, onPress: () => p.dismiss(i) }))
+    answers = row(press({ key: `seen-${i}`, label: 'Seen', look, fill, hotkey: 's', isFirst: true, onPress: () => p.dismiss(i) }))
   } else if (c.kind === 'ask') {
     answers = (
       <Box key={`answers-${i}`} flexDirection="column">
         {options.map((o, n) => (
           <Box key={`opt-${i}-${n}`} flexDirection="row">
-            {button(p.ui, {
+            {press({
               key: `opt-btn-${i}-${n}`,
               label: plain(o.text),
               lines: wrapText(plain(o.text), beside - 9),
@@ -160,6 +166,16 @@ export function band(p: BandInput): JSX.Element | null {
         <Box key={`later-row-${i}`} flexDirection="row" marginTop={look === 'round' ? 0 : 1}>
           {later}
         </Box>
+      </Box>
+    )
+  } else if (!p.hasFields) {
+    // INPUT is answered in the prompt; a key must never be, so it waits for its own field.
+    answers = (
+      <Box key={`answers-${i}`} flexDirection="column">
+        <Text color={fill} bold>
+          {c.kind === 'input' ? 'Type your answer in the prompt below.' : 'Press ctrl+x ctrl+a to open the key field. Never paste a key in the prompt.'}
+        </Text>
+        {row(later)}
       </Box>
     )
   } else if (c.kind === 'input') {
@@ -223,7 +239,7 @@ export function band(p: BandInput): JSX.Element | null {
               ))}
             </Box>
             {answers}
-            {c.kind !== 'input' && c.kind !== 'secret' && (
+            {p.hasFields && c.kind !== 'input' && c.kind !== 'secret' && (
               <Box key="callout-note" flexDirection="row" paddingLeft={1}>
                 <Box flexDirection="row" gap={1} flexGrow={1} paddingX={1} backgroundColor={FIELD}>
                   <Text color={fill} bold>

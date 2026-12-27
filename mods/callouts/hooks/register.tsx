@@ -10,6 +10,8 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Callout, Look } from '../types'
 
 import { askHeader, band } from './band'
+import type { BandInput } from './band'
+import type { Table } from './button'
 import { calloutBlock } from './draw'
 import { DEFAULT_PALETTE, parsePalette, themePath } from './palette'
 import { addNew, openOf, parseCallouts, upsertEnv } from './parse'
@@ -20,6 +22,10 @@ const lookAtom = atom({ plugin: 'callouts', key: 'look' } as const, 'round' as L
 const shownAtom = atom({ plugin: 'callouts', key: 'shown' } as const, '')
 const LOOKS: readonly Look[] = ['round', 'pill', 'flat']
 const sentAtom = atom({ plugin: 'callouts', key: 'sent' } as const, 0)
+/** The width of the panel above the prompt while the person has it hidden; 0 while it shows. */
+const hiddenAtom = atom({ plugin: 'callouts', key: 'hidden' } as const, 0)
+/** The newest reply, which carries the card while the panel is hidden. */
+const hostAtom = atom({ plugin: 'callouts', key: 'host' } as const, '')
 const typedAtom = atom({ plugin: 'callouts', key: 'typed' } as const, {})
 
 /**
@@ -32,6 +38,14 @@ const notes = new Map<string, string>()
 
 /** `text` with the note typed beside it, if there is one. */
 export const withNote = (text: string, note: string | undefined): string => (note?.trim() ? `${text}\n${note.trim()}` : text)
+
+/** Whether `text` is the closing block of `answer`. */
+export const isLastOf = (answer: string, text: string): boolean => text.trim() !== '' && answer.trimEnd().endsWith(text.trim())
+
+/** The hidden panel's width as the last drawing saw it, 0 while it shows. */
+let seenWidth = 0
+/** How often that is copied to state: a drawing may not write state, even through a timer it starts. */
+const WATCH_MS = 300
 
 /** What this turn has marked so far, before its closing reply. */
 let midTurn: Callout[] = []
@@ -78,6 +92,73 @@ async function saveSecret($: EngineInterface, c: Callout): Promise<void> {
   await $.prompt.submit({ text: `Saved ${name} to ${c.secret.path} (${value.length} characters; the value is not in this chat).`, wait: false })
 }
 
+/** Where the card is drawn: the room it has, and whether a field there can be typed in. */
+type Place = Pick<BandInput, 'isTerminal' | 'columns' | 'maxRows' | 'hasFields'>
+
+/** The card of everything open, its buttons wired; null when nothing is. */
+async function card($: EngineInterface, ui: Table, place: Place): Promise<JSX.Element | null> {
+  const palette = await read($, paletteAtom)
+  const open = await read($, openAtom)
+  const typed = await read($, typedAtom)
+  const shown = await read($, shownAtom)
+  const sent = await read($, sentAtom)
+  const at = (index: number): Callout | undefined => open[index]
+  return band({
+    ui,
+    ...place,
+    open,
+    palette,
+    look: await read($, lookAtom),
+    shown: open.findIndex(c => keyOf(c) === shown),
+    show: index => {
+      const c = at(index)
+      if (c) void update($, shownAtom, () => keyOf(c)).catch(() => undefined)
+    },
+    masked: Object.fromEntries(open.map((c, i) => [i, typed[keyOf(c)] ?? 0])),
+    answer: (index, text) => {
+      const c = at(index)
+      if (!c) return
+      const full = withNote(text, notes.get(keyOf(c)))
+      // `wait: false` lets it into a turn that is running, so it need not finish first.
+      void drop($, c)
+        .then(() => $.prompt.submit({ text: full, wait: false }))
+        .catch(() => undefined)
+    },
+    dismiss: index => {
+      const c = at(index)
+      if (!c) return
+      const note = notes.get(keyOf(c))?.trim()
+      void drop($, c)
+        .then(() => (note ? $.prompt.submit({ text: withNote(`${c.kind === 'review' ? 'Seen' : 'Not now'}: ${c.title}`, note), wait: false }) : undefined))
+        .catch(() => undefined)
+    },
+    note: (index, value) => {
+      const c = at(index)
+      if (c) notes.set(keyOf(c), value)
+    },
+    sendNote: (index, value) => {
+      const c = at(index)
+      if (!c || !value.trim()) return
+      notes.delete(keyOf(c))
+      void update($, sentAtom, n => n + 1)
+        .then(() => $.prompt.submit({ text: `About "${c.title}": ${value.trim()}`, wait: false }))
+        .catch(() => undefined)
+    },
+    sent,
+    secretInput: (index, value) => {
+      const c = at(index)
+      if (!c) return
+      const typedNow = nextSecret(secrets.get(keyOf(c)) ?? '', value)
+      secrets.set(keyOf(c), typedNow)
+      void update($, typedAtom, t => ({ ...t, [keyOf(c)]: typedNow.length })).catch(() => undefined)
+    },
+    secretSubmit: index => {
+      const c = at(index)
+      if (c) void saveSecret($, c).catch(() => $.ui.toast('The key could not be saved.'))
+    },
+  })
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
@@ -85,6 +166,13 @@ export const register: Register = on => {
     await update($, openAtom, () => [])
     await update($, typedAtom, () => ({}))
     await update($, shownAtom, () => '')
+    await update($, hostAtom, () => '')
+    let written = -1
+    $.clock.every(WATCH_MS, () => {
+      if (written === seenWidth) return
+      written = seenWidth
+      void update($, hiddenAtom, () => seenWidth).catch(() => (written = -1))
+    })
     await loadPalette($).catch(() => undefined)
     const saved = await $.store.get('look').catch(() => undefined)
     if (LOOKS.includes(saved as Look)) await update($, lookAtom, () => saved as Look)
@@ -115,6 +203,9 @@ export const register: Register = on => {
       if (found.length > 0) {
         midTurn = addNew(midTurn, found)
         await update($, openAtom, list => addNew(list, found))
+        await update($, hostAtom, () => result.answer)
+        // With the panel hidden, focus mode shows nothing of this until the turn ends.
+        if ((await read($, hiddenAtom)) > 0) $.ui.toast(`Needs you: ${found[0]!.title}`, { timeoutMs: 12_000 })
       }
     }
     return result
@@ -132,6 +223,7 @@ export const register: Register = on => {
       const own = openOf(parseCallouts(e.answer))
       const open = addNew(own, midTurn.filter(c => waiting.has(keyOf(c))))
       midTurn = []
+      if (e.answer.trim()) await update($, hostAtom, () => e.answer)
       if (open.length > 0) {
         secrets.clear()
         await update($, typedAtom, () => ({}))
@@ -145,8 +237,12 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'AssistantMessage' }, async ($, e, next) => {
     const segments = parseCallouts(e.props.text)
-    if (!segments.some(s => s.kind === 'callout')) return next(e)
     const ui = $.ui.resolve(e)
+    // The panel above the prompt is hidden, so the card goes under the newest reply instead.
+    const width = e.surface === 'terminal' ? await read($, hiddenAtom) : 0
+    const isHost = width > 0 && isLastOf(await read($, hostAtom), e.props.text)
+    const mine = isHost ? await card($, ui, { isTerminal: true, columns: Math.max(24, width - 4), maxRows: 60, hasFields: false }) : null
+    if (mine === null && !segments.some(s => s.kind === 'callout')) return next(e)
     const palette = await read($, paletteAtom)
     const parts: JSX.Element[] = []
     for (const [i, s] of segments.entries()) {
@@ -157,76 +253,18 @@ export const register: Register = on => {
     return (
       <ui.Box key="callouts-message" flexDirection="column">
         {parts}
+        {mine}
       </ui.Box>
     )
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const open = await read($, openAtom)
-    if (open.length === 0 || e.props.hasSurvey) return next(e)
-    const ui = $.ui.resolve(e)
-    const palette = await read($, paletteAtom)
-    const typed = await read($, typedAtom)
-    const shown = await read($, shownAtom)
-    const sent = await read($, sentAtom)
-    const at = (index: number): Callout | undefined => open[index]
-    const mine = band({
-      ui,
-      isTerminal: e.surface === 'terminal',
-      open,
-      palette,
-      look: await read($, lookAtom),
-      shown: open.findIndex(c => keyOf(c) === shown),
-      show: index => {
-        const c = at(index)
-        if (c) void update($, shownAtom, () => keyOf(c)).catch(() => undefined)
-      },
-      columns: e.props.bodyColumns,
-      maxRows: e.props.maxRows,
-      masked: Object.fromEntries(open.map((c, i) => [i, typed[keyOf(c)] ?? 0])),
-      answer: (index, text) => {
-        const c = at(index)
-        if (!c) return
-        const full = withNote(text, notes.get(keyOf(c)))
-        // `wait: false` lets it into a turn that is running, so it need not finish first.
-        void drop($, c)
-          .then(() => $.prompt.submit({ text: full, wait: false }))
-          .catch(() => undefined)
-      },
-      dismiss: index => {
-        const c = at(index)
-        if (!c) return
-        const note = notes.get(keyOf(c))?.trim()
-        void drop($, c)
-          .then(() => (note ? $.prompt.submit({ text: withNote(`${c.kind === 'review' ? 'Seen' : 'Not now'}: ${c.title}`, note), wait: false }) : undefined))
-          .catch(() => undefined)
-      },
-      note: (index, value) => {
-        const c = at(index)
-        if (c) notes.set(keyOf(c), value)
-      },
-      sendNote: (index, value) => {
-        const c = at(index)
-        if (!c || !value.trim()) return
-        notes.delete(keyOf(c))
-        void update($, sentAtom, n => n + 1)
-          .then(() => $.prompt.submit({ text: `About "${c.title}": ${value.trim()}`, wait: false }))
-          .catch(() => undefined)
-      },
-      sent,
-      secretInput: (index, value) => {
-        const c = at(index)
-        if (!c) return
-        const typedNow = nextSecret(secrets.get(keyOf(c)) ?? '', value)
-        secrets.set(keyOf(c), typedNow)
-        void update($, typedAtom, t => ({ ...t, [keyOf(c)]: typedNow.length })).catch(() => undefined)
-      },
-      secretSubmit: index => {
-        const c = at(index)
-        if (c) void saveSecret($, c).catch(() => $.ui.toast('The key could not be saved.'))
-      },
-    })
+    // Only the terminal hides the panel.
+    if (e.surface === 'terminal') seenWidth = e.props.isCollapsed ? e.props.bodyColumns : 0
+    if ((await read($, openAtom)).length === 0 || e.props.hasSurvey) return next(e)
+    const mine = await card($, $.ui.resolve(e), { isTerminal: e.surface === 'terminal', columns: e.props.bodyColumns, maxRows: e.props.maxRows, hasFields: true })
     if (mine === null) return next(e)
+    const ui = $.ui.resolve(e)
     return (
       <ui.Box key="callouts-above" flexDirection="column">
         {mine}

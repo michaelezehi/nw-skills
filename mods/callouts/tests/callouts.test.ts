@@ -27,7 +27,7 @@ const REPLY = [
 ].join('\n')
 
 function world(on: On, theme?: string) {
-  mock.clock(on, { now: 1000 })
+  const clock = mock.clock(on, { now: 1000 })
   mock.env(on, { HOME })
   const sent: string[] = []
   const waits: unknown[] = []
@@ -60,7 +60,7 @@ function world(on: On, theme?: string) {
   on('turn.complete', () => ({ text: '' }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   mock.store(on)
-  return { sent, waits, drawn, files, toasts }
+  return { sent, waits, drawn, files, toasts, clock }
 }
 
 const turn = (answer: string) => ({ answer, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' }) as never
@@ -377,5 +377,54 @@ describe('secrets', () => {
     expect(files.get('/repo/apps/web/.env.local')).toBe('NEXT_PUBLIC_URL=http://localhost:3000\nOPENROUTER_API_KEY=sk-or-v1-abc\n')
     expect(sent).toEqual(['Saved OPENROUTER_API_KEY to apps/web/.env.local (12 characters; the value is not in this chat).'])
     expect(sent.join(' ')).not.toContain('sk-or')
+  })
+})
+
+describe('hidden panel', () => {
+  const hide = async ($: any, isCollapsed: boolean) => {
+    await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: { ...BAND, isCollapsed } })
+  }
+  const reply = ($: any, text: string) => $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AssistantMessage', props: { text, isFirstOfReply: true } })
+  const ASKS = 'Here.\n\n> [!ACTION] Sign in to ERP\n\n> [!ASK] Do steps 3 to 5?\n> - Yes (recommended)\n> - No'
+
+  test('the card moves under the newest reply, answers there, and goes back when the panel shows', async ($, on) => {
+    const { sent, clock } = world(on)
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    await $.turn.complete(turn(ASKS))
+    expect(await (await reply($, ASKS)).find({ key: 'callout-card' })).toBeUndefined()
+    await hide($, true)
+    await clock.advance(300)
+    const msg = await reply($, ASKS)
+    expect(await msg.find({ type: 'Text', text: ' ⚑ NEEDS YOU ' })).toBeDefined()
+    expect(await msg.find({ key: 'show-1' })).toBeDefined()
+    expect(await msg.find({ type: 'Input' })).toBeUndefined()
+    expect(await (await reply($, 'an older reply')).find({ key: 'callout-card' })).toBeUndefined()
+    await msg.press({ key: 'done-0' })
+    expect(sent).toEqual(['Done: Sign in to ERP'])
+    expect(await (await reply($, ASKS)).find({ key: 'opt-btn-0-0' })).toBeDefined()
+    await hide($, false)
+    await clock.advance(300)
+    expect(await (await reply($, ASKS)).find({ key: 'callout-card' })).toBeUndefined()
+  })
+
+  test('an item still open follows the next reply, even one that marks nothing', async ($, on) => {
+    const { clock } = world(on)
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    await hide($, true)
+    await clock.advance(300)
+    await $.turn.complete(turn(ASKS))
+    await $.turn.complete(turn('All tests pass.'))
+    expect(await (await reply($, 'All tests pass.')).find({ key: 'callout-card' })).toBeDefined()
+    expect(await (await reply($, ASKS)).find({ key: 'callout-card' })).toBeUndefined()
+  })
+
+  test('a key is never asked for in the prompt', async ($, on) => {
+    const { clock } = world(on)
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    await hide($, true)
+    await clock.advance(300)
+    const text = '> [!SECRET] OPENAI_API_KEY in .env.local'
+    await $.turn.complete(turn(text))
+    expect(await (await reply($, text)).find({ type: 'Text', text: /Never paste a key/ })).toBeDefined()
   })
 })

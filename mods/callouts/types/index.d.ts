@@ -40,6 +40,10 @@ declare module 'claude-code' {
       sent: number
       /** The item whose card is open, by item key; '' opens the most urgent one. */
       shown: string
+      /** The hidden panel's width, or 0 while the panel shows. */
+      hidden: number
+      /** The newest reply's text. */
+      host: string
       /** How many characters each SECRET's field holds, by item key; never the characters. */
       typed: Record<string, number>
     }

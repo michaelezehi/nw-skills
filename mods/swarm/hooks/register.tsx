@@ -27,6 +27,18 @@ const HOLD = 4
 const WRITES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 const STEP = 'mcp__savvy-progress__step'
 const SEEK = 32
+/** What a person can type and press, at the foot of the hive. */
+const HELP: readonly [string, string][] = [
+  ['/swarm <task>', 'split a job across agents'],
+  ['/swarm', 'full screen'],
+  ['/swarm side', 'beside the chat'],
+  ['/swarm demo', 'sample run'],
+  ['/swarm clear', 'drop finished agents'],
+  ['▸', 'play it back'],
+  ['‹ ›', 'one step'],
+  ['click the line', 'jump there'],
+  ['esc', 'close full screen'],
+]
 
 const FG = '#eeeeee'
 const MUTED = '#8a8a8a'
@@ -271,7 +283,8 @@ export const register: Register = on => {
 
     const columns = Math.max(30, Math.min(200, e.props.bodyColumns))
     const LISTED = 4
-    const chrome = 8 + (files.length ? Math.min(LISTED, files.length) + 2 : 0)
+    const helpRows = Math.ceil(HELP.reduce((n, [k, v]) => n + k.length + v.length + 6, 0) / Math.max(20, columns - 4)) + 1
+    const chrome = 9 + helpRows + (files.length ? Math.min(LISTED, files.length) + 2 : 0)
     const rows = Math.max(14, Math.min(60, e.props.scroll.bodyRows - chrome))
 
     const chip = (text: string, color: string, fill: string): JSX.Element => (
@@ -294,6 +307,24 @@ export const register: Register = on => {
       </Box>
     )
 
+    const help = (
+      <Box key="swarm-help" flexDirection="column" paddingX={1}>
+        <Text color="#444444" wrap="truncate">
+          {'╌ '.repeat(Math.floor(Math.max(10, e.props.bodyColumns - 2) / 2))}
+        </Text>
+        <Box flexDirection="row" flexWrap="wrap" columnGap={3}>
+          {HELP.map(([k, v]) => (
+            <Box key={`help-${k}`} flexDirection="row" gap={1} flexShrink={0}>
+              <Text color="#000000" backgroundColor="#ffd75f" bold>
+                {` ${k} `}
+              </Text>
+              <Text color={MUTED}>{v}</Text>
+            </Box>
+          ))}
+        </Box>
+      </Box>
+    )
+
     if (cells.length === 0 && !isSolo && events.length === 0) {
       return (
         <Box flexDirection="column" rowGap={1}>
@@ -305,6 +336,7 @@ export const register: Register = on => {
             <Text color={FG}>Agents show up here as soon as they start.</Text>
             <Text color={MUTED}>Type /swarm and a task to send some out.</Text>
           </Box>
+          {help}
         </Box>
       )
     }
@@ -400,6 +432,7 @@ export const register: Register = on => {
           <Text color="#5f87d7">━ sent out</Text>
           <Text color="#ffc857">▪ files made</Text>
         </Box>
+        {help}
       </Box>
     )
   }).catch(($, e, next) => next(e))

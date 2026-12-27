@@ -193,6 +193,14 @@ describe('pane', () => {
     expect(DEMO.every((e, i) => i === 0 || e.at >= DEMO[i - 1]!.at)).toBe(true)
   })
 
+  test('every command stands at the foot of the hive, with agents or without', async ($, on) => {
+    world(on)
+    const view = await pane($)
+    for (const k of ['/swarm side', '/swarm demo', '/swarm clear']) expect(JSON.stringify(await view.find({ key: 'swarm-help' }))).toContain(k)
+    await spawn($, 'Look')
+    expect(await view.find({ key: 'swarm-help' })).toBeDefined()
+  })
+
   test('a tool call reads as what it does', () => {
     expect(sayTool('Bash', { command: 'x', description: 'Run the tests' })).toBe('Run the tests')
     expect(sayTool('Read', { file_path: '/a/b/c.ts' })).toBe('Read b/c.ts')

@@ -85,7 +85,9 @@ export function layoutFlow(flow: Flow, isAcross: boolean, wrap: number): FlowPic
     return i
   }
   for (const n of nodes) {
-    const lines = wrapWords(n.isChoice ? `◆ ${n.text}` : n.text, wrap)
+    // A name such as `createCleanBuffer` is kept whole, and widens its box, unless it is very long.
+    const longest = Math.max(...n.text.split(/\s+/).map(w => w.length))
+    const lines = wrapWords(n.isChoice ? `◆ ${n.text}` : n.text, Math.max(wrap, Math.min(28, longest)))
     // Down the page a label sits over the box it leads to, so the box is as wide as the label.
     const over = isAcross ? 0 : Math.max(0, ...flow.links.filter(l => l.to === n.id || l.from === n.id).map(l => l.label.length + 4))
     const width = Math.max(over, ...lines.map(l => l.length + 6))
@@ -146,6 +148,38 @@ export function layoutFlow(flow: Flow, isAcross: boolean, wrap: number): FlowPic
         const mid = (ports[Math.floor((ports.length - 1) / 2)]! + ports[Math.ceil((ports.length - 1) / 2)]!) / 2
         return Math.round(mid) - Math.floor(i.crossSize / 2)
       }))
+    }
+  }
+
+  // Pushing apart can leave a pair a cell or two out of line. Where there is room, one moves
+  // back level, and takes with it the run of boxes that is level with it on its other side.
+  const canShift = (i: Item, by: number): boolean => {
+    const row = layers[i.layer]!
+    const k = row.indexOf(i)
+    const lo = k === 0 ? -Infinity : row[k - 1]!.cross + row[k - 1]!.crossSize + gap
+    const hi = k === row.length - 1 ? Infinity : row[k + 1]!.cross - i.crossSize - gap
+    return i.cross + by >= lo && i.cross + by <= hi
+  }
+  for (let turn = 0; turn < 6; turn++) {
+    const isDown = turn % 2 === 0
+    const near = isDown ? before : after
+    const far = isDown ? after : before
+    for (const i of (isDown ? layers : [...layers].reverse()).flat()) {
+      if (near(i).length !== 1) continue
+      const by = portOf(near(i)[0]!) - portOf(i)
+      if (by === 0) continue
+      const moved = [i]
+      let isFree = true
+      for (let last = i; ; ) {
+        const level = far(last).filter(f => portOf(f) === portOf(last))
+        if (!level.length) break
+        if (level.length > 1 || near(level[0]!).length > 1) {
+          isFree = false
+          break
+        }
+        moved.push((last = level[0]!))
+      }
+      if (isFree && moved.every(m => canShift(m, by))) for (const m of moved) m.cross += by
     }
   }
 
@@ -322,7 +356,7 @@ export function layoutFlow(flow: Flow, isAcross: boolean, wrap: number): FlowPic
 /** The first layout that fits: the chart's own way round, then the other, each with tighter boxes. */
 export function fitFlow(flow: Flow, columns: number): FlowPicture | null {
   for (const isAcross of [flow.isAcross, !flow.isAcross]) {
-    for (const wrap of [28, 18, 13]) {
+    for (const wrap of [28, 22, 17, 13]) {
       const p = layoutFlow(flow, isAcross, wrap)
       if (p && p.width <= columns) return p
     }

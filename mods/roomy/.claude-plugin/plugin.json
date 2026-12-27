@@ -1,6 +1,6 @@
 {
   "name": "roomy",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Gives replies room to breathe. Tables draw as pastel rows, two colours taking turns under a deep header, with padded cells, coloured status words and small bars for percentages; one too wide for the terminal turns into a block a row with dashed lines between. Flowcharts draw as filled boxes joined by lines that can be followed, or as a list of steps when they cannot; pie and bar charts as spaced, coloured bars. Paragraphs and long list items get a blank row between them. /tables picks a theme (aurora, ocean, sunset, forest, mono) and a variant (pastel, airy, stripes, cards)",
   "types": "./types/index.d.ts",
   "author": {

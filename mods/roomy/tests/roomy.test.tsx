@@ -103,6 +103,12 @@ describe('flowchart', () => {
     expect(parseFlow('sequenceDiagram')).toBeNull()
   })
 
+  test('a long name stays whole, and a chain runs level', () => {
+    const p = fitFlow(parseFlow('flowchart LR\n a[Truncate, then createCleanBuffer.push merges redraws] --> b[rawLines] --> c[LogLine calls classifyLogLine on it] --> d[Draw]')!, 130)!
+    expect(p.boxes.flatMap(b => b.lines).join(' ')).toContain('createCleanBuffer.push')
+    expect(new Set(p.cells.map(c => c.y)).size).toBe(1)
+  })
+
   test('it turns to run down the page when it is too wide to run across', () => {
     const f = parseFlow(CHART)!
     const wide = fitFlow(f, 200)!

@@ -156,7 +156,7 @@ function tableCards(ui: Ui, t: Theme, table: Table, columns: number, key: string
         ...(isPastel ? [seam(ui, columns, r === 0 ? null : fill(r - 1), fill(r), `${key}-seam-${r}`)] : r > 0
           ? [
               <Box key={`${key}-dash-${r}`} height={1} marginY={1} overflow="hidden">
-                <Text color={DASH} wrap="truncate">
+                <Text color={DASH} wrap="wrap">
                   {'╌ '.repeat(200)}
                 </Text>
               </Box>,

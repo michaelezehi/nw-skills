@@ -57,6 +57,9 @@ export type SceneState = {
   pick: LandName | 'auto' | 'off'
   land: LandName
   score: number
+  /** Closed from the pane; one line stays to open it. */
+  isShut?: boolean
+  isPlayed?: boolean
 }
 
 export type Panel = {

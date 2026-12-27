@@ -9,11 +9,12 @@ import type { Motion } from './motion'
 import { digestRows } from './summary'
 import { H, agentSvg, compactSvg, headerHeight, headerSvg, plannedSvg, rowSvg } from './svg'
 import { costOf, windowOf } from './pricing'
-import { filesUnder, keepFilesShut, noteFiles } from './files'
+import { filesRows, filesUnder, keepFilesShut, noteFiles } from './files'
 import { NOW_ROWS, isMainBusy, mainCallDone, mainCallStart, mainTurnDone, nowOver, registerNow } from './now'
 import { board, isFoldedAt, rowsOf } from './board'
 import { paneRows, terminalPane } from './terminal'
 import type { Look } from './terminal'
+import { registerScene, sceneCall, sceneTrouble, sceneUnder, startScene } from './scene'
 
 const flow = atom({ plugin: 'savvy-progress', key: 'flow' } as const, null)
 const agents = atom({ plugin: 'savvy-progress', key: 'agents' } as const, [])
@@ -330,13 +331,13 @@ async function paneOf($: EngineInterface): Promise<{ isPlaced: boolean } | undef
   }
 }
 
-// Opens the pane, or resizes an open one, tall enough for every card.
-async function openPane($: EngineInterface): Promise<void> {
+// The rows the pane's own drawing takes, with every card whole.
+async function rowsNeeded($: EngineInterface): Promise<number> {
   const list = await read($, agents)
   const f = await read($, flow)
   const p = await read($, panel)
   const running = list.filter(a => a.status === 'running').length
-  const rows = paneRows({
+  return NOW_ROWS + paneRows({
     title: f && !f.isFinished ? f.title : '',
     running,
     finished: list.length - running,
@@ -345,7 +346,18 @@ async function openPane($: EngineInterface): Promise<void> {
     isDoneCollapsed: p.isDoneCollapsed,
     open: list.filter(a => isFinished(a) && (p.expanded ?? []).includes(a.id)).reduce((n, a) => n + digestRows(a), 0),
   })
-  await $.ui.open({ id: PANE, title: tr().pane, rows: rows + NOW_ROWS })
+}
+
+// What the pane has left for the scene, under its own drawing and over the files strip.
+async function freeRoom($: EngineInterface, props: { bodyColumns: number; scroll: { bodyRows: number } }): Promise<{ columns: number; rows: number }> {
+  const isEmpty = (await read($, agents)).length === 0 && !(await read($, flow))
+  const used = (await rowsNeeded($)) + (await filesRows($)) + (isEmpty ? 4 : 0)
+  return { columns: props.bodyColumns, rows: props.scroll.bodyRows - used }
+}
+
+// Opens the pane, or resizes an open one, tall enough for every card.
+async function openPane($: EngineInterface): Promise<void> {
+  await $.ui.open({ id: PANE, title: tr().pane, rows: await rowsNeeded($) })
 }
 
 // Opens the agents pane, or closes it when it is up; true when it ends up open.
@@ -450,6 +462,8 @@ export const register: Register = (on, options) => {
       description: 'Show or hide the panel of subagents: running, finished and planned, with model, context, cost and time',
     })
 
+    await startScene($)
+
     // Ticks the running agents' clocks and every animation; no timer when nothing moves.
     motion?.stop()
     motion = startMotion($, {
@@ -465,6 +479,7 @@ export const register: Register = (on, options) => {
     return started
   })
   registerNow(on)
+  registerScene(on)
 
   on('command.run', { command: 'agents-info' }, async $ => {
     const isOpen = await togglePane($)
@@ -647,7 +662,9 @@ export const register: Register = (on, options) => {
   on('tool.call', async ($, e, next) => {
     const call = await mainCallStart($, e)
     if (call) kick()
+    void sceneCall($, e.tool).catch(() => undefined)
     const result = await next(e)
+    if (result.deny === undefined && result.isError === true) sceneTrouble()
     await mainCallDone($, call, result)
     void noteFiles($, e, result)
     return result
@@ -655,7 +672,7 @@ export const register: Register = (on, options) => {
 
   on('ui.open', async ($, e, next) => ((await keepFilesShut($, next.origin.plugin, e.focus, PANE)) ? undefined : next(e)))
 
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => filesUnder($, e, await nowOver($, e, await (async () => {
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => filesUnder($, e, await sceneUnder($, e, await freeRoom($, e.props), await nowOver($, e, await (async () => {
     const s = tr()
     const ui = $.ui.resolve(e)
     const { Box, Text, Button } = ui
@@ -840,7 +857,7 @@ export const register: Register = (on, options) => {
         )}
       </Box>
     )
-  })())))
+  })()))))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const f = await read($, flow)

@@ -49,6 +49,16 @@ export type AgentRun = {
   followUp?: string
 }
 
+export type LandName = 'space' | 'reef' | 'meadow' | 'city'
+
+/** The moving picture in the free space at the foot of the pane. */
+export type SceneState = {
+  /** What the person chose: a place, `auto` for one that suits the work, or none. */
+  pick: LandName | 'auto' | 'off'
+  land: LandName
+  score: number
+}
+
 export type Panel = {
   isCompact: boolean
   isDoneCollapsed: boolean
@@ -106,6 +116,7 @@ declare module 'claude-code' {
       now: number
       files: FilesStrip
       main: MainThread
+      scene: SceneState
     }
   }
 }

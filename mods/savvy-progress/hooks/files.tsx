@@ -60,6 +60,11 @@ export async function keepFilesShut($: EngineInterface, plugin: string, focus: t
     .catch(() => false)
 }
 
+/** The rows kept free for the strip, open or not, so what is above it never jumps. */
+export async function filesRows($: EngineInterface): Promise<number> {
+  return 2 + ((await read($, files)).more ? LONG : SHORT)
+}
+
 // The agents pane's body with the strip under the cards while it is open.
 export async function filesUnder(
   $: EngineInterface,

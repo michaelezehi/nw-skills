@@ -122,7 +122,7 @@ export async function nowOver($: EngineInterface, e: Parameters<EngineInterface[
   return (
     <Box flexDirection="column">
       {body}
-      <Box key="now-main" flexDirection="column" marginTop={1} paddingLeft={1}>
+      <Box key="now-main" flexDirection="column" height={2} marginTop={1} paddingLeft={1}>
         <Text color={m.isBusy ? '#5fd7ff' : '#8a8a8a'} bold={m.isBusy} wrap="truncate-end">
           {m.isBusy ? '● ' : '○ '}
           {head}

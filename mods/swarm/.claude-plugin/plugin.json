@@ -1,6 +1,6 @@
 {
   "name": "swarm",
-  "version": "0.2.0",
+  "version": "0.2.2",
   "description": "Agents as a hive. The main session is the queen in the middle, each agent a bee in a cell of its own, and a cell's edge fills as its work gets done. Lines light up when a bee starts, reports or is written to; files it wrote gather as honey. A timeline replays the run step by step. /swarm opens it, /swarm <task> also asks Claude to split the task across agents",
   "types": "./types/index.d.ts",
   "author": {

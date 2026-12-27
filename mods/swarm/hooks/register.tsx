@@ -236,7 +236,11 @@ export const register: Register = on => {
 
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
-    if (e.agentId === undefined) isMainBusy = false
+    if (e.agentId === undefined) {
+      isMainBusy = false
+      // Drawn once more, so the hive says so.
+      await update($, frameAtom, n => n + 1).catch(() => undefined)
+    }
     if (e.agentId) await note($, { kind: e.reason === 'answer' ? 'done' : 'failed', id: e.agentId, text: '' }).catch(() => undefined)
     return done
   })
@@ -294,7 +298,9 @@ export const register: Register = on => {
       return (
         <Box flexDirection="column" rowGap={1}>
           {head}
+          <Box flexDirection="row" justifyContent="center">
           <Raster key="hive" columns={columns} rows={16} cells={drawHive({ columns, rows: 16, cells: [], lit: new Map(), frame: 0, queen: 'No bees out', ratio: 0, now: '', files: 0, isBusy: false })} />
+          </Box>
           <Box flexDirection="column" alignItems="center">
             <Text color={FG}>Agents show up here as soon as they start.</Text>
             <Text color={MUTED}>Type /swarm and a task to send some out.</Text>
@@ -330,7 +336,7 @@ export const register: Register = on => {
         <Box key="swarm-time" flexDirection="row" gap={1} paddingX={1} marginTop={1}>
           {key('first', '«', 'To the start', () => seek($, 0))}
           {key('back', '‹', 'One step back', () => seek($, count - 1))}
-          {key('play', isPlaying ? '‖' : '▸', isPlaying ? 'Pause' : 'Replay', play)}
+          {key('play', isPlaying ? '||' : '▸', isPlaying ? 'Pause' : 'Replay', play)}
           {key('forward', '›', 'One step on', () => seek($, count + 1))}
           <Box flexDirection="row">
             {Array.from({ length: steps }, (_, i) => (
@@ -341,7 +347,7 @@ export const register: Register = on => {
           </Box>
           <Text color={MUTED}>{`${count}/${events.length} · ${Math.floor(since / 60)}m ${String(since % 60).padStart(2, '0')}s`}</Text>
         </Box>
-        <Box key="swarm-hive" marginTop={1}>
+        <Box key="swarm-hive" marginTop={1} flexDirection="row" justifyContent="center">
           {r >= 9 ? (
             <Raster
               key="hive"
@@ -371,8 +377,8 @@ export const register: Register = on => {
           )}
         </Box>
         {files.length > 0 && (
-          <Box key="swarm-files" flexDirection="column" paddingX={1} marginTop={1}>
-            <Text color="#ffc857" bold>{`⬢ ${files.length} ${files.length === 1 ? 'file' : 'files'} made`}</Text>
+          <Box key="swarm-files" flexDirection="column" paddingX={1} marginTop={1} width={Math.min(100, e.props.bodyColumns)}>
+            <Text color="#ffc857" bold>{`▪ ${files.length} ${files.length === 1 ? 'file' : 'files'} made`}</Text>
             {files.slice(-LISTED).reverse().map((f, i) => (
               <Box key={`file-${i}`} flexDirection="row" gap={2}>
                 <Box flexGrow={1} flexShrink={1}>

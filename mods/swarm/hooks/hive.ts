@@ -262,7 +262,7 @@ export function drawHive(p: HiveInput): string {
     c.say(at.x, at.y + r * 0.42, 'Main session', FG, Math.floor(r * 1.4))
     c.say(at.x, at.y + r * 0.42 + 2, p.queen, MUTED, Math.floor(r * 1.3))
     if (p.cells.length === 0) {
-      c.say(at.x, at.y - r * 0.6, p.now, FG, Math.floor(r * 1.25))
+      c.say(at.x, at.y - r * 0.55, p.now, FG, Math.floor(r * 1.05))
       if (p.files > 0) c.say(at.x, at.y + r * 0.42 + 5, `${p.files} ${p.files === 1 ? 'file' : 'files'} made`, HONEY, Math.floor(r * 1.1))
     }
   } else {

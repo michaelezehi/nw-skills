@@ -6,6 +6,8 @@ import type { Register, RenderNode } from 'claude-code'
 
 import type { ThemeName, Variant } from '../types'
 import { chartBlock, codeBlock, tableBlock } from './draw'
+import { flowBlock, flowList } from './flow-draw'
+import { fitFlow } from './flow-layout'
 import { parseBlocks } from './parse'
 import { THEMES, VARIANTS } from './theme'
 
@@ -75,7 +77,15 @@ export const register: Register = on => {
     for (const [i, b] of blocks.entries()) {
       if (b.kind === 'table') drawn.push(tableBlock(ui, theme, variant, b.table, columns, `table-${i}`))
       else if (b.kind === 'chart') drawn.push(chartBlock(ui, theme, b.chart, columns, `chart-${i}`))
-      else if (b.kind === 'code') {
+      else if (b.kind === 'flow') {
+        const picture = fitFlow(b.flow, columns)
+        drawn.push(
+          <ui.Box key={`flow-${i}`} flexDirection="column">
+            {picture ? flowBlock(ui, theme, b.flow, picture, `flow-${i}-chart`) : flowList(ui, b.flow, columns, `flow-${i}-list`)}
+            <ui.Button key={`flow-${i}-copy`} label="Copy chart" plain dimColor onPress={() => $.ui.copy({ text: b.source, surface: e.surface }).then(r => $.ui.toast(r.isCopied ? 'Copied' : 'Could not copy here'))} />
+          </ui.Box>,
+        )
+      } else if (b.kind === 'code') {
         const { lang, code } = b
         drawn.push(
           codeBlock(

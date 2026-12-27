@@ -1,10 +1,13 @@
 // A reply's markdown split into the blocks that get room between them, and the tables and
 // charts among them read into data. Anything unsure stays markdown for the engine to draw.
 
+import { parseFlow } from './flow-parse'
+import type { Flow } from './flow-parse'
+
 export type Align = 'left' | 'right' | 'center'
 export type Table = { header: string[]; rows: string[][]; align: Align[] }
 export type Chart = { title: string; unit: string; bars: { label: string; value: number }[] }
-export type Block = { kind: 'markdown'; text: string; isFence: boolean } | { kind: 'table'; table: Table } | { kind: 'chart'; chart: Chart } | { kind: 'code'; lang: string; code: string }
+export type Block = { kind: 'markdown'; text: string; isFence: boolean } | { kind: 'table'; table: Table } | { kind: 'chart'; chart: Chart } | { kind: 'code'; lang: string; code: string } | { kind: 'flow'; flow: Flow; source: string }
 
 const FENCE = /^(\s*)(`{3,}|~{3,})\s*([\w-]*)/
 const DIVIDER = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/
@@ -123,7 +126,9 @@ export function parseBlocks(text: string): Block[] {
       else {
         flush()
         const chart = fence[3] === 'mermaid' && end < lines.length ? readChart(whole.slice(1, -1).join('\n')) : null
+        const flow = fence[3] === 'mermaid' && !chart && end < lines.length ? parseFlow(whole.slice(1, -1).join('\n')) : null
         if (chart) out.push({ kind: 'chart', chart })
+        else if (flow) out.push({ kind: 'flow', flow, source: whole.join('\n') })
         // Mermaid beyond a simple chart, and a fence still open, are the engine's to draw.
         else if (fence[3] !== 'mermaid' && end < lines.length && whole.length > 2) out.push({ kind: 'code', lang: (fence[3] ?? '').toLowerCase(), code: whole.slice(1, -1).join('\n') })
         else push(whole, true)

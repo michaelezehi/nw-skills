@@ -97,20 +97,20 @@ export function tableBlock(ui: Ui, t: Theme, variant: Variant, table: Table, col
   )
 
   if (isPastel) {
-    const { deep, rows } = t.pastel
+    const { head, rows } = t.pastel
     return (
       <Box key={key} flexDirection="column">
-        {seam(ui, total, null, deep, `${key}-top`)}
-        <Box key={`${key}-head`} flexDirection="row" width={total} backgroundColor={deep}>
+        {seam(ui, total, null, head, `${key}-top`)}
+        <Box key={`${key}-head`} flexDirection="row" width={total} backgroundColor={head}>
           {table.header.map((cell, i) => (
             <Box key={`${key}-head-${i}`} width={outer[i]} paddingX={pad} flexShrink={0} justifyContent={JUSTIFY[table.align[i]!]}>
-              <Text color="#ffffff" bold>
+              <Text color={INK} bold>
                 {plain(cell)}
               </Text>
             </Box>
           ))}
         </Box>
-        {table.rows.flatMap((cells, r) => [seam(ui, total, r === 0 ? deep : rows[(r - 1) % 2]!, rows[r % 2]!, `${key}-seam-${r}`), row(cells, r)])}
+        {table.rows.flatMap((cells, r) => [seam(ui, total, r === 0 ? head : rows[(r - 1) % 2]!, rows[r % 2]!, `${key}-seam-${r}`), row(cells, r)])}
         {seam(ui, total, rows[(table.rows.length - 1) % 2]!, null, `${key}-end`)}
       </Box>
     )

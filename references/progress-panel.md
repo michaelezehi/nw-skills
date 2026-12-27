@@ -32,6 +32,25 @@ Only the outermost run owns the bar.
 A skill that does its work inline with no sub-agents still reports: its steps
 are the rows, at the tier of whoever does them.
 
+## The hive: swarm or solo
+
+The swarm mod draws the run beside the chat. The driver opens it once per run,
+right after deciding how the work splits and before the first agent goes out,
+with `mcp__swarm__open` (load it in the same ToolSearch as the panel tools; skip
+it when it is not there). Judge the split, do not default to a swarm:
+
+- **`mode: "swarm"`** when 3 or more pieces can run at the same time, each
+  owns its own files or its own question, and none needs another's answer
+  first. Research with 3 or more readers counts.
+- **`mode: "solo"`** for everything else: one or two pieces, one file family,
+  steps that build on each other, or a task smaller than the briefs would be.
+  The hive then shows the main session alone.
+
+Agents cost more tokens than the same work inline, so a tie goes to solo. Say
+the pick and the reason in one line. A run that starts solo and later needs
+agents just sends them: the hive becomes a swarm by itself. A nested skill
+leaves the hive as the outermost run set it.
+
 ## Driver: `mcp__savvy-progress__progress`
 
 Call it at these moments. Fields left out keep their last value.

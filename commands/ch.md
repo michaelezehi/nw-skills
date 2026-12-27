@@ -15,7 +15,7 @@ Replies, commits and ACCOUNTABILITY.md entries pass `unslop`. Progress and final
 
 ## Protocol
 
-0. Load the progress panel tools first: ToolSearch `select:mcp__savvy-progress__progress,mcp__savvy-progress__step` (`~/.claude/references/progress-panel.md`).
+0. Load the progress panel tools first: ToolSearch `select:mcp__savvy-progress__progress,mcp__savvy-progress__step,mcp__swarm__open` (`~/.claude/references/progress-panel.md`).
 1. Parse flags: `--html`/`-h` means on completion also emit `SUMMARY.html` per the HTML summary report spec below. Default: Markdown only.
 2. Parse the task. Ask when a real fork is unclear.
 3. Create a numbered task list grouped by domain. No time estimates. Each task concrete and verifiable.
@@ -23,6 +23,7 @@ Replies, commits and ACCOUNTABILITY.md entries pass `unslop`. Progress and final
 5. Create `.claude/goals/<task-slug>/ACCOUNTABILITY.md` (the shared accountability home used by `own-goal`; never project root). If a file already exists for this slug, append a new dated run section rather than overwriting. Track each task with status, confidence before and after (with reason), gaps found, **and a `Q&A` section**: every clarifying question, every user decision, every "should we X or Y" resolution, in direct quotes where possible. These are what get lost in a code push.
 6. Report progress per `~/.claude/references/progress-panel.md`: the task list from step 3 as `tasks` (tier by who does each, the driver's inline tasks included), `done` as each task verifies, `finished` at the end. Every sub-agent brief carries the worker step line from that file.
 6b. **Agent team or subagents.** Agent teams are on (`CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS=1`; the `ch` wrapper sets the teammate mode). Spawn a team when 3 or more domains can run in parallel and each owns separate files, or when workers must talk to each other. Use subagents when only the result matters, and work inline under 3 domains. Each teammate gets its owned paths, the reason for its task and the commit-by-path rule. When the split is unclear or a team would cost much more than the task, ask with `[!ASK]` before spawning.
+6c. **Open the hive** for what 6b decided: `mcp__swarm__open` with `mode: "swarm"` for a team or 3 or more parallel subagents, `mode: "solo"` when you work inline. How to judge it is in `~/.claude/references/progress-panel.md`, "The hive".
 7. Execute tasks. Update accountability as you go.
 8. Make incremental commits. Document key decisions.
 9. **If `--html` is set:** on completion, generate `SUMMARY.html` in the same directory.

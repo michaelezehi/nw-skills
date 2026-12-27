@@ -46,7 +46,7 @@ Directory: `_r&d/prd/<task-slug>/$(date +%m-%d)/$(date +%H-%M)/`. Create it now.
 ## Step 1: Investigate
 
 First load the progress panel tools: ToolSearch
-`select:mcp__savvy-progress__progress,mcp__savvy-progress__step`.
+`select:mcp__savvy-progress__progress,mcp__savvy-progress__step,mcp__swarm__open`.
 
 If a `CONTEXT.md` exists (project root, or the relevant context under a
 `CONTEXT-MAP.md`), read it first. Name things in Requirements and the task
@@ -108,6 +108,10 @@ L a last row `Check PRD against repo` at tier `heavy`, and
 `phase: "delegate"`. Each reader brief carries the worker step line. Bump
 `done` as each reader returns, `phase: "design"` while writing, and
 `finished: true` once the files are written.
+
+Hive (same reference, "The hive"): just before the launch call
+`mcp__swarm__open`, `mode: "swarm"` when 3 or more readers go out together,
+`mode: "solo"` otherwise, which is most S runs.
 
 While they run, draft Problem, Goals and Non-goals from the brief.
 

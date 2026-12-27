@@ -246,7 +246,7 @@ export function band(p: BandInput): JSX.Element | null {
             {others.map(([k, o]) => (
               <Box key={`more-${k}`} flexDirection="column">
                 <Box height={1} overflow="hidden">
-                  <Text color={LINE} wrap="truncate">
+                  <Text color={LINE} wrap="wrap">
                     {'╌ '.repeat(200)}
                   </Text>
                 </Box>

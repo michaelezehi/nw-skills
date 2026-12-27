@@ -1,6 +1,6 @@
 {
   "name": "readout",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "Draws a reply's **label:** lines as folded rows with dashed lines between: a coloured chip with an icon and a one-line summary, a click opens the rest and quiets the others",
   "author": {
     "name": "Michael Ezehi"

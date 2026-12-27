@@ -49,7 +49,7 @@ export const register: Register = on => {
         if (j > 0)
           cards.push(
             <Box key={`rule-${key}`} height={1} marginY={1} overflow="hidden">
-              <Text color={DASH} wrap="truncate">
+              <Text color={DASH} wrap="wrap">
                 {'╌ '.repeat(200)}
               </Text>
             </Box>,

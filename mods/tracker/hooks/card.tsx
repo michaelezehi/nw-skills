@@ -74,7 +74,7 @@ export function trackerCard(ui: Ui, p: CardInput): JSX.Element {
   for (let i = 0; i < CELLS; i++) {
     cells.push(
       <Box key={`cell-${i}`} flexGrow={1} overflow="hidden" height={1}>
-        <Text color={i < filled ? gradient(STOPS, i / (CELLS - 1)) : TRACK} wrap="truncate">
+        <Text color={i < filled ? gradient(STOPS, i / (CELLS - 1)) : TRACK} wrap="wrap">
           {'▄'.repeat(8)}
         </Text>
       </Box>,
@@ -89,7 +89,7 @@ export function trackerCard(ui: Ui, p: CardInput): JSX.Element {
     const label = `${s.n}. ${s.title}`
     rows.push(
       <Box key={`rule-${i}`} height={1} overflow="hidden">
-        <Text color={LINE} wrap="truncate">
+        <Text color={LINE} wrap="wrap">
           {'╌ '.repeat(200)}
         </Text>
       </Box>,

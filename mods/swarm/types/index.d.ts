@@ -26,6 +26,8 @@ declare module 'claude-code' {
       mode: 'swarm' | 'solo'
       /** The sample run is on, in place of the session's own. */
       isDemo: boolean
+      /** The hive is open, so another mod's agents panel can stay shut. */
+      isOpen: boolean
     }
   }
 }

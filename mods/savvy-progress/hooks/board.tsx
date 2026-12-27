@@ -126,7 +126,7 @@ export function board(ui: Elements['terminal'], p: BoardProps): JSX.Element {
 
   const dash = (key: string): JSX.Element => (
     <Box key={key} height={1} overflow="hidden">
-      <Text color="#444444" wrap="truncate">
+      <Text color="#444444" wrap="wrap">
         {'╌ '.repeat(200)}
       </Text>
     </Box>

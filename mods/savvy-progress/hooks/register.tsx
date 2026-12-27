@@ -374,7 +374,9 @@ async function autoOpen($: EngineInterface, key: string): Promise<void> {
   const p = await read($, panel)
   if (p.autoOpenedFor === key) return
   // The hive already shows the agents, and one window beside the chat is enough.
-  if ((await $.ui.panes().catch(() => [])).some(x => x.id === 'swarm')) return
+  // `$.ui.panes` lists this mod's own panes alone, so the swarm mod says it itself.
+  const hive = (await $.state.get({ plugin: 'swarm', key: 'isOpen' } as never).catch(() => undefined)) as { value?: unknown } | undefined
+  if (hive?.value === true) return
   await update($, panel, prev => ({ ...prev, autoOpenedFor: key }))
   void openPane($)
 }

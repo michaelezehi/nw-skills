@@ -333,7 +333,7 @@ export function terminalPane(ui: Ui, p: PaneProps): JSX.Element {
           agentCard(ui, p, a),
           // The dashed line under a running agent glows in its tier's colour.
           <Box key={`rule-${a.id}`} height={1} marginBottom={1} overflow="hidden">
-            <Text color={breathe(rgbOf(look.colorOf(look.tierOf(a.type))), p.frame)} wrap="truncate">
+            <Text color={breathe(rgbOf(look.colorOf(look.tierOf(a.type))), p.frame)} wrap="wrap">
               {'╌ '.repeat(200)}
             </Text>
           </Box>,

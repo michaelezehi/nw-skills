@@ -15,6 +15,7 @@ const playingAtom = atom({ plugin: 'swarm', key: 'isPlaying' } as const, false)
 const frameAtom = atom({ plugin: 'swarm', key: 'frame' } as const, 0)
 const modeAtom = atom({ plugin: 'swarm', key: 'mode' } as const, 'swarm' as 'swarm' | 'solo')
 const demoAtom = atom({ plugin: 'swarm', key: 'isDemo' } as const, false)
+const isOpenAtom = atom({ plugin: 'swarm', key: 'isOpen' } as const, false)
 const FLOW = { plugin: 'savvy-progress', key: 'flow' } as const
 
 const PANE = 'swarm'
@@ -87,6 +88,7 @@ async function shown($: EngineInterface): Promise<readonly SwarmEvent[]> {
 
 /** Open the hive beside the chat, live. */
 async function openBeside($: EngineInterface): Promise<boolean> {
+  await update($, isOpenAtom, () => true)
   const placed = await $.ui.open({ id: PANE, title: 'Hive', rows: 40, columns: 72 })
   await wake($)
   return placed.isPlaced
@@ -154,6 +156,8 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     stop()
+    const isOpen = await $.ui.panes().then(list => list.some(p => p.id === PANE), () => false)
+    await update($, isOpenAtom, () => isOpen)
     await $.command
       .register({ name: 'swarm', description: 'Watch your agents as a hive, or give a task to split across several', argumentHint: '[task | side | demo | clear]' })
       .catch(() => undefined)
@@ -200,12 +204,19 @@ export const register: Register = on => {
     const isSide = args === 'side'
     // A task is best watched beside the chat; the hive alone gets the whole window.
     const hasTask = args !== '' && !isSide && !isDemo
+    await update($, isOpenAtom, () => true)
     await $.ui.open({ id: PANE, title: 'Hive', closeOnEscape: true, rows: 40, columns: 72, ...(isSide || hasTask ? {} : { placement: 'full' as const, focus: true as const }) })
     await wake($)
     if (isDemo) return { text: 'A sample run is playing. Escape goes back to the chat.' }
     if (!hasTask) return { text: isSide ? 'The hive is open beside the chat.' : 'The hive is open. Escape goes back to the chat.' }
     $.clock.after(0, () => void $.prompt.submit({ text: brief(args), asUser: true }).catch(() => $.ui.toast('The swarm could not start.')))
     return { text: 'Swarm started. Each agent gets a cell as it sets off.' }
+  })
+
+  on('ui.close', async ($, e, next) => {
+    const closed = await next(e)
+    if (e.id === PANE) await update($, isOpenAtom, () => false).catch(() => undefined)
+    return closed
   })
 
   on('agent.spawn', async ($, e, next) => {

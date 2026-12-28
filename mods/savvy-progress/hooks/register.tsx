@@ -379,10 +379,16 @@ async function autoOpen($: EngineInterface): Promise<void> {
   if (!(await paneOf($))?.isPlaced) await openPane($).catch(() => undefined)
 }
 
+// Opens or folds the list of finished calls, then fits the pane to it.
+async function toggleLog($: EngineInterface): Promise<void> {
+  await update($, panel, prev => ({ ...prev, isLogOpen: !prev.isLogOpen }))
+  if ((await paneOf($))?.isPlaced) await openPane($)
+}
+
 // The pane from the top: the agents, what the main thread is doing, the scene, the files strip.
 async function paneUnder($: EngineInterface, e: Parameters<typeof sceneUnder>[1] & { props: { bodyColumns: number; scroll: { bodyRows: number } } }, body: JSX.Element): Promise<JSX.Element> {
   const room = await roomOf($, e.props)
-  return filesUnder($, e, await sceneUnder($, e, { columns: room.columns, rows: room.scene }, await activityUnder($, e, room, body)))
+  return filesUnder($, e, await sceneUnder($, e, { columns: room.columns, rows: room.scene }, await activityUnder($, e, room, body, () => void toggleLog($).catch(() => undefined))))
 }
 
 export const register: Register = (on, options) => {

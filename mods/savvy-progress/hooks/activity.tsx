@@ -2,118 +2,231 @@ import type { EngineInterface } from 'claude-code'
 
 import type { MainCall, MainPhase, MainThread } from '../types'
 
+import { rgbOf } from './cells'
+import { frameOf } from './motion'
 import { fmtAgo, mainNow } from './now'
-import { ENTRY_ROWS } from './room'
+import { LINE, wakeLine } from './pulse'
+import { ENTRY_ROWS, TEXT_ROWS } from './room'
 import type { Room } from './room'
+import { wrap } from './summary'
+import { lineCells } from './swag'
 
-// What the main thread is doing, as a live list: the calls running now with their clocks, what
-// it does between calls, then this turn's finished calls, newest first.
+// What the main thread is doing, in one panel: a reader that shows the item in hand, and under it
+// one folded line for the turn's finished calls, which a click opens as a list.
 
 type Kind = 'live' | 'phase' | 'done' | 'write' | 'failed' | 'background'
 
-export type Entry = { id: string; kind: Kind; tool: string; label: string; time: string }
+export type Entry = { id: string; kind: Kind; tool: string; label: string; detail?: string; time: string }
 
-const LOOK: Record<Kind, { glyph: string; color: string }> = {
-  live: { glyph: '●', color: '#5fd7ff' },
-  phase: { glyph: '◆', color: '#af87ff' },
-  done: { glyph: '✓', color: '#5fd7af' },
-  write: { glyph: '✎', color: '#ffd75f' },
-  failed: { glyph: '✗', color: '#ff5f5f' },
-  background: { glyph: '◌', color: '#af87ff' },
+const LOOK: Record<Kind, { glyph: string; color: string; word: string }> = {
+  live: { glyph: '●', color: '#5fd7ff', word: 'running' },
+  phase: { glyph: '◆', color: '#af87ff', word: '' },
+  done: { glyph: '✓', color: '#5fd7af', word: '✓ done' },
+  write: { glyph: '✎', color: '#ffd75f', word: '✎ edited' },
+  failed: { glyph: '✗', color: '#ff5f5f', word: '✗ failed' },
+  background: { glyph: '◌', color: '#af87ff', word: '◌ in background' },
 }
 const MUTED = '#8a8a8a'
+const FRAME = '#4e4e4e'
 const TOOL_COLUMNS = 12
+const MOST_TICKS = 40
 
 const phaseText = (p: MainPhase): string =>
-  p.kind === 'asking' ? 'Waiting for Claude' : p.kind === 'thinking' ? 'Thinking' : p.kind === 'writing' ? 'Writing the reply' : `Writing a ${p.tool} call`
+  p.kind === 'asking' ? 'Waiting for a response' : p.kind === 'thinking' ? 'Thinking' : p.kind === 'writing' ? 'Writing the reply' : `Preparing a ${p.tool} call`
 
 const spent = (ms: number): string => (ms < 1_000 ? `${Math.max(0, Math.round(ms))}ms` : ms < 10_000 ? `${(ms / 1_000).toFixed(1)}s` : fmtAgo(ms))
 
+const kindOf = (c: MainCall): Kind => (c.isError ? 'failed' : c.isBackground ? 'background' : c.isWrite ? 'write' : 'done')
+
 const finished = (c: MainCall): Entry => ({
   id: c.id,
-  kind: c.isError ? 'failed' : c.isBackground ? 'background' : c.isWrite ? 'write' : 'done',
+  kind: kindOf(c),
   tool: c.tool,
   label: c.label,
-  time: c.isBackground && !c.isError ? 'in background' : spent(c.ms),
+  detail: c.detail,
+  time: c.isBackground && !c.isError ? '' : spent(c.ms),
 })
 
-/** This turn's entries that fit in `most`, what runs now first, and how many finished calls did not. */
-export function entriesOf(m: MainThread, at: number, most: number): { entries: Entry[]; earlier: number } {
-  const now: Entry[] = m.active.map(c => ({ id: c.id, kind: 'live', tool: c.tool, label: c.label, time: fmtAgo(at - c.at) }))
-  if (m.isBusy && m.phase) now.push({ id: 'phase', kind: 'phase', tool: '', label: phaseText(m.phase), time: fmtAgo(at - m.phase.at) })
-  const past = m.log.filter(c => c.at >= m.turnAt).reverse()
-  const shown = past.slice(0, Math.max(0, most - now.length)).map(finished)
-  return { entries: [...now.slice(0, most), ...shown], earlier: Math.max(m.calls ?? 0, past.length) - shown.length }
+const pastOf = (m: MainThread): MainCall[] => m.log.filter(c => c.at >= m.turnAt)
+
+/** The item in hand and what runs beside it: the call out longest, so quick ones do not push it off. */
+export function readerOf(m: MainThread, at: number): { item: Entry | null; others: MainCall[] } {
+  const [first, ...others] = m.active
+  if (first) return { item: { id: first.id, kind: 'live', tool: first.tool, label: first.label, detail: first.detail, time: fmtAgo(at - first.at) }, others }
+  if (m.isBusy && m.phase) return { item: { id: 'phase', kind: 'phase', tool: 'Claude', label: phaseText(m.phase), time: fmtAgo(at - m.phase.at) }, others: [] }
+  const last = pastOf(m).at(-1)
+  return { item: last ? finished(last) : null, others: [] }
 }
 
-type Ui = {
-  Box: (p: Record<string, unknown>) => JSX.Element
-  Text: (p: Record<string, unknown>) => JSX.Element
+/** This turn's finished calls that fit in `most`, newest first, and how many did not. */
+export function logOf(m: MainThread, most: number): { entries: Entry[]; earlier: number } {
+  const past = pastOf(m)
+  const entries = past.slice(-most).reverse().map(finished)
+  return { entries: most > 0 ? entries : [], earlier: Math.max(m.calls ?? 0, past.length) - (most > 0 ? entries.length : 0) }
 }
 
-function entryRow({ Box, Text }: Ui, n: Entry, columns: number): JSX.Element {
-  const look = LOOK[n.kind]
-  const isNow = n.kind === 'live' || n.kind === 'phase'
+/** The turn as a row of ticks, oldest first, runs of one kind together. */
+export function ticksOf(m: MainThread, most: number): { kind: Kind; count: number }[] {
+  const runs: { kind: Kind; count: number }[] = []
+  for (const c of most > 0 ? pastOf(m).slice(-most) : []) {
+    const last = runs.at(-1)
+    if (last?.kind === kindOf(c)) last.count++
+    else runs.push({ kind: kindOf(c), count: 1 })
+  }
+  return runs
+}
+
+type Ui = Record<'Box' | 'Text' | 'Button' | 'Raster', (p: Record<string, unknown>) => JSX.Element>
+
+function row({ Box }: Ui, key: string, left: JSX.Element, right: JSX.Element | false): JSX.Element {
   return (
-    <Box key={`act-${n.id}`} flexDirection="column">
-      <Box flexDirection="row" gap={1}>
-        <Box flexShrink={0}>
-          <Text color={look.color}>{look.glyph}</Text>
-        </Box>
-        {n.tool !== '' && (
-          <Box width={TOOL_COLUMNS} flexShrink={0}>
-            <Text color={isNow || n.kind === 'failed' ? look.color : MUTED} bold={isNow} wrap="truncate-end">
-              {n.tool}
-            </Text>
-          </Box>
-        )}
-        <Box flexGrow={1} flexShrink={1}>
-          <Text color={isNow ? undefined : MUTED} bold={isNow} wrap="truncate-end">
-            {n.label}
-          </Text>
-        </Box>
-        <Box flexShrink={0}>
-          <Text color={isNow || n.kind === 'failed' ? look.color : MUTED}>{n.time}</Text>
-        </Box>
-      </Box>
-      <Text dimColor wrap="truncate-end">
-        {'╌ '.repeat(Math.max(1, Math.floor(columns / 2)))}
-      </Text>
+    <Box key={key} flexDirection="row" justifyContent="space-between">
+      <Box flexGrow={1} flexShrink={1}>{left}</Box>
+      <Box flexShrink={0} marginLeft={2}>{right}</Box>
     </Box>
   )
 }
 
-/** The pane's body with the activity list under it, or in its place while no agent is out. */
-export async function activityUnder($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], room: Room, body: JSX.Element): Promise<JSX.Element> {
-  const ui = $.ui.resolve(e) as unknown as Ui
+function reader(ui: Ui, item: Entry | null, others: MainCall[], isBusy: boolean, width: number, line: JSX.Element | false): JSX.Element {
   const { Box, Text } = ui
+  const look = LOOK[item?.kind ?? 'phase']
+  const isNow = item?.kind === 'live' || item?.kind === 'phase'
+  const beside = others.map(c => `${c.tool} ${c.label}`.trim()).join('  ·  ')
+  return (
+    <Box key="now-reader" flexDirection="column" marginTop={1}>
+      {row(
+        ui,
+        'now-item',
+        <Text wrap="truncate-end">
+          {item && <Text color={isNow ? '#000000' : '#eeeeee'} backgroundColor={isNow ? look.color : '#444444'} bold>{` ${item.tool} `}</Text>}
+          {item && look.word !== '' && <Text color={look.color}>{`  ${look.word}`}</Text>}
+        </Text>,
+        item !== null && <Text color={isNow ? look.color : MUTED} bold={isNow}>{item.time}</Text>,
+      )}
+      <Box flexDirection="column" height={TEXT_ROWS} overflow="hidden">
+        {wrap(item ? item.label || item.tool : isBusy ? 'Starting' : '', width, item?.detail ? 1 : TEXT_ROWS).map((text, i) => (
+          <Box key={`now-text-${i}`}>
+            <Text color={isNow ? undefined : MUTED} bold={isNow} wrap="truncate-end">
+              {text}
+            </Text>
+          </Box>
+        ))}
+        {item?.detail && (
+          <Text color={MUTED} wrap="truncate-end">
+            {item.detail}
+          </Text>
+        )}
+      </Box>
+      {line}
+      <Box height={1}>
+        {others.length > 0 && (
+          <Text wrap="truncate-end">
+            <Text color={LOOK.live.color}>{`+${others.length} running  `}</Text>
+            <Text color={MUTED}>{beside}</Text>
+          </Text>
+        )}
+      </Box>
+    </Box>
+  )
+}
+
+function entryRow({ Box, Text }: Ui, n: Entry, width: number): JSX.Element {
+  const look = LOOK[n.kind]
+  const color = n.kind === 'failed' ? look.color : MUTED
+  return (
+    <Box key={`act-${n.id}`} flexDirection="column">
+      <Text dimColor wrap="truncate-end">
+        {'╌ '.repeat(Math.max(1, Math.floor(width / 2)))}
+      </Text>
+      <Box flexDirection="row" gap={1}>
+        <Box flexShrink={0}>
+          <Text color={look.color}>{look.glyph}</Text>
+        </Box>
+        <Box width={TOOL_COLUMNS} flexShrink={0}>
+          <Text color={color} wrap="truncate-end">{n.tool}</Text>
+        </Box>
+        <Box flexGrow={1} flexShrink={1}>
+          <Text color={MUTED} wrap="truncate-end">{n.label}</Text>
+        </Box>
+        <Box flexShrink={0}>
+          <Text color={color}>{n.time || 'in background'}</Text>
+        </Box>
+      </Box>
+    </Box>
+  )
+}
+
+/** The pane's body with the activity panel under it, or in its place while no agent is out. */
+export async function activityUnder(
+  $: EngineInterface,
+  e: Parameters<EngineInterface['ui']['resolve']>[0] & { requestId?: string },
+  room: Room,
+  body: JSX.Element,
+  toggleLog: () => void,
+): Promise<JSX.Element> {
+  const ui = $.ui.resolve(e) as unknown as Ui
+  const { Box, Text, Button, Raster } = ui
   const m = await mainNow($)
   const at = await $.clock.now()
-  const { entries, earlier } = entriesOf(m, at, room.entries)
-  const head = m.isBusy ? `Working ${fmtAgo(at - m.turnAt)}` : m.lastTurnMs ? `Waiting for you · last turn ${fmtAgo(m.lastTurnMs)}` : 'Ready'
+  const { item, others } = readerOf(m, at)
+  const state = <Text color={m.isBusy ? LOOK.live.color : MUTED} bold={m.isBusy} wrap="truncate-end">{m.isBusy ? '● Working' : m.lastTurnMs ? '○ Waiting for you' : '○ Ready'}</Text>
+  const clock = m.isBusy ? fmtAgo(at - m.turnAt) : m.lastTurnMs ? `last turn ${fmtAgo(m.lastTurnMs)}` : ''
+  const isTerminal = e.surface === 'terminal'
+
+  if (!m.isBusy && !item) {
+    return (
+      <Box flexDirection="column">
+        {body}
+        <Box key="now-main" marginTop={1} paddingLeft={1}>
+          {row(ui, 'now-head', state, <Text color={MUTED}>{clock}</Text>)}
+        </Box>
+      </Box>
+    )
+  }
+
+  // Inside the frame and its padding.
+  const width = Math.max(16, room.columns - 4)
+  const isNow = item?.kind === 'live' || item?.kind === 'phase'
+  const tint = rgbOf(LOOK[item?.kind ?? 'phase'].color)
+  if (isTerminal && m.isBusy && e.requestId) wakeLine($, e.requestId, width, tint)
+  const line = isTerminal && <Raster key={LINE} columns={width} rows={1} cells={lineCells(width, null, tint, m.isBusy ? frameOf(at) : null)} />
+
   const calls = m.calls ?? 0
   const failed = m.failed ?? 0
-  // Said here, not on a row of its own, so the list never grows past its share.
-  const count = [calls > 0 && `${calls} done`, earlier > 0 && entries.length > 0 && `${earlier} not shown`].filter(Boolean).join(' · ')
-  const isInstead = e.surface === 'terminal' && room.isAlone && (m.isBusy || entries.length > 0)
+  const { entries, earlier } = logOf(m, room.isLogOpen ? room.entries : 0)
+  const fold = (
+    <Button key="now-fold" label={`${room.isLogOpen ? '▾' : '▸'} ${calls} finished`} plain onPress={toggleLog}>
+      <Text color={MUTED}>{room.isLogOpen ? '▾ ' : '▸ '}</Text>
+      <Text bold>{`${calls} finished`}</Text>
+      {failed > 0 && <Text color={LOOK.failed.color}>{`  ${failed} failed`}</Text>}
+      {room.isLogOpen && earlier > 0 && <Text color={MUTED}>{`  ${earlier} earlier not shown`}</Text>}
+    </Button>
+  )
+  const ticks = (
+    <Text>
+      {ticksOf(m, room.isLogOpen ? 0 : Math.min(MOST_TICKS, width - 32)).map((t, i) => (
+        <Text key={`tick-${i}`} color={LOOK[t.kind].color}>{'▪'.repeat(t.count)}</Text>
+      ))}
+    </Text>
+  )
 
   return (
     <Box flexDirection="column">
-      {!isInstead && body}
-      <Box key="now-main" flexDirection="column" marginTop={1} paddingLeft={1} height={room.isFixed ? 2 + room.entries * ENTRY_ROWS : undefined}>
-        <Box flexDirection="row" justifyContent="space-between" marginBottom={1}>
-          <Box flexGrow={1} flexShrink={1}>
-            <Text color={m.isBusy ? '#5fd7ff' : MUTED} bold={m.isBusy} wrap="truncate-end">
-              {m.isBusy ? '● ' : '○ '}
-              {head}
-            </Text>
+      {!(isTerminal && room.isAlone) && body}
+      <Box
+        key="now-main"
+        flexDirection="column"
+        marginTop={1}
+        {...(isTerminal ? { width: room.columns, borderStyle: 'round', borderColor: isNow ? LOOK[item!.kind].color : FRAME, paddingLeft: 1, paddingRight: 1 } : {})}
+      >
+        {row(ui, 'now-head', state, <Text color={m.isBusy ? LOOK.live.color : MUTED}>{clock}</Text>)}
+        {reader(ui, item, others, m.isBusy, width, line)}
+        {calls > 0 ? row(ui, 'now-done', fold, ticks) : <Text color={MUTED}>Nothing finished yet</Text>}
+        {room.isLogOpen && (
+          <Box key="now-log" flexDirection="column" height={room.isFixed ? room.entries * ENTRY_ROWS : undefined}>
+            {entries.map(n => entryRow(ui, n, width))}
           </Box>
-          <Box flexShrink={0} flexDirection="row" gap={1}>
-            {failed > 0 && <Text color={LOOK.failed.color}>{failed} failed</Text>}
-            <Text color={MUTED}>{count}</Text>
-          </Box>
-        </Box>
-        {entries.map(n => entryRow(ui, n, Math.max(20, room.columns - 1)))}
+        )}
       </Box>
     </Box>
   )

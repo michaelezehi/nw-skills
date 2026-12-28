@@ -74,6 +74,8 @@ export type Panel = {
   isStrip?: boolean
   /** The rows of the board above the prompt are folded away. */
   isBoardFolded?: boolean
+  /** The activity panel's list of finished calls is open; folded unless asked for. */
+  isLogOpen?: boolean
   /** Finished runs whose card is open to show its digest. */
   expanded: string[]
 }
@@ -101,6 +103,8 @@ export type MainCall = {
   id: string
   tool: string
   label: string
+  /** The command itself, when the label is its description. */
+  detail?: string
   at: number
   ms: number
   isError: boolean

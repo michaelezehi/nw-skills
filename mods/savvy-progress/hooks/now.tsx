@@ -40,6 +40,14 @@ export function bareCommand(command: string): string {
   return rest
 }
 
+const flat = (text: string): string => text.replace(/\s+/g, ' ').trim().slice(0, 240)
+
+/** The command itself, for a call whose words are its own description. */
+export function detailOf(input: Record<string, unknown>): string | undefined {
+  const { command, description } = input
+  return typeof command === 'string' && typeof description === 'string' && description.trim() ? flat(bareCommand(command)) : undefined
+}
+
 /** A call in plain words: what the call says it does, else what it touches. */
 export function labelOf(tool: string, input: Record<string, unknown>, cwd: string): string {
   const str = (k: string): string => (typeof input[k] === 'string' ? (input[k] as string) : '')
@@ -53,7 +61,7 @@ export function labelOf(tool: string, input: Record<string, unknown>, cwd: strin
     bareCommand(str('command')) ||
     str('skill') ||
     str('prompt')
-  return text.replace(/\s+/g, ' ').trim().slice(0, 120)
+  return flat(text)
 }
 
 /** Short tool name: MCP tools lose their server prefix. */
@@ -126,7 +134,7 @@ export async function mainCallStart($: EngineInterface, e: { tool: string }): Pr
   const at = await $.clock.now()
   const cwd = await $.session.cwd().catch(() => '')
   const id = typeof input.tool_use_id === 'string' ? input.tool_use_id : `${e.tool}-${at}`
-  const call: MainCall = { id, tool: toolName(e.tool), label: labelOf(e.tool, input, cwd), at, ms: 0, isError: false, isWrite: WRITES.has(e.tool) }
+  const call: MainCall = { id, tool: toolName(e.tool), label: labelOf(e.tool, input, cwd), detail: detailOf(input), at, ms: 0, isError: false, isWrite: WRITES.has(e.tool) }
   if (input.run_in_background === true) call.isBackground = true
   await update($, main, p => ({ ...p, active: [...p.active, call] }))
   return call

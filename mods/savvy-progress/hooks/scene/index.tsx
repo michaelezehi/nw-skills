@@ -188,6 +188,12 @@ type Ui = {
   Raster: (p: Record<string, unknown>) => JSX.Element
 }
 
+/** The rows the scene needs at the least: a picture, its one line when shut, or none when off. */
+export async function sceneRows($: EngineInterface): Promise<number> {
+  const s = await read($, scene)
+  return s.pick === 'off' ? 0 : s.isShut ? 2 : LEAST_ROWS + 2
+}
+
 /** The pane's body with the picture in the rows under it, when there are enough of them. */
 export async function sceneUnder(
   $: EngineInterface,

@@ -1,10 +1,10 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register } from 'claude-code'
+import type { EngineInterface, Register, TurnStepChunk } from 'claude-code'
 
-import type { MainCall, MainThread } from '../types'
+import type { MainCall, MainPhase, MainThread } from '../types'
 
-// The foot of the agents pane: what the main thread is doing right now, in the words its own
-// tool calls give (a Bash call's description, an edit's path). The agents come first.
+// What the main thread is doing right now, in the words its own tool calls give (a Bash call's
+// description, an edit's path), and between calls what the response streams. activity.tsx draws it.
 
 const main = atom({ plugin: 'savvy-progress', key: 'main' } as const, {
   isBusy: false,
@@ -15,14 +15,29 @@ const main = atom({ plugin: 'savvy-progress', key: 'main' } as const, {
   tick: 0,
 } as MainThread)
 
-/** Rows the section takes in the pane, so its height never jumps. */
-export const NOW_ROWS = 3
 const TICK_MS = 1_000
-const QUIET = /^mcp__savvy-progress__/
+const KEEP = 60
+export const QUIET = /^mcp__savvy-progress__/
 const WRITES = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit'])
 
+// Under the working folder the path from there; anywhere else its end, where the file's name is.
 function rel(path: string, cwd: string): string {
-  return cwd && path.startsWith(cwd + '/') ? path.slice(cwd.length + 1) : path
+  if (cwd && path.startsWith(cwd + '/')) return path.slice(cwd.length + 1)
+  const parts = path.split('/')
+  return parts.length > 4 ? `…/${parts.slice(-3).join('/')}` : path
+}
+
+const LEAD = /^\s*(?:cd\s+(?:"[^"]*"|'[^']*'|[^\s;&|]+)|(?:export\s+)?\w+=(?:"[^"]*"|'[^']*'|[^\s;&|]*))\s*(?:&&|;|\n)\s*/
+
+/** A command without the `cd` and the variables it opens with, which say nothing of what it does. */
+export function bareCommand(command: string): string {
+  let rest = command
+  for (let i = 0; i < 8; i++) {
+    const next = rest.replace(LEAD, '')
+    if (next === rest || !next.trim()) break
+    rest = next
+  }
+  return rest
 }
 
 /** A call in plain words: what the call says it does, else what it touches. */
@@ -35,7 +50,7 @@ export function labelOf(tool: string, input: Record<string, unknown>, cwd: strin
     str('pattern') ||
     str('query') ||
     str('url') ||
-    str('command') ||
+    bareCommand(str('command')) ||
     str('skill') ||
     str('prompt')
   return text.replace(/\s+/g, ' ').trim().slice(0, 120)
@@ -66,25 +81,75 @@ function tick($: EngineInterface): void {
   )
 }
 
+// The turn's first sign of work, whichever comes first: a prompt, a request or a call.
+async function begin($: EngineInterface): Promise<void> {
+  const at = await $.clock.now()
+  const wasBusy = (await read($, main)).isBusy
+  await update($, main, p => (p.isBusy ? p : { ...p, isBusy: true, turnAt: at, calls: 0, failed: 0, phase: undefined }))
+  if (!wasBusy) tick($)
+}
+
+async function setPhase($: EngineInterface, kind: MainPhase['kind'] | null, tool?: string): Promise<void> {
+  const at = await $.clock.now()
+  await update($, main, p => ({ ...p, phase: kind ? { kind, tool, at } : undefined }))
+}
+
+/** The main thread's response passed on untouched, its phase noted each time it changes. */
+export async function* watched<C extends TurnStepChunk, R>($: EngineInterface, stream: AsyncIterable<C> & { readonly result: Promise<R> }): AsyncGenerator<C, R> {
+  let last = ''
+  const enter = async (kind: MainPhase['kind'], tool?: string): Promise<void> => {
+    if (last === `${kind} ${tool}`) return
+    last = `${kind} ${tool}`
+    await setPhase($, kind, tool).catch(() => undefined)
+  }
+  await begin($).catch(() => undefined)
+  await enter('asking')
+  try {
+    for await (const chunk of stream) {
+      if (chunk.kind === 'thinking') await enter('thinking')
+      else if (chunk.kind === 'text') await enter('writing')
+      else if (chunk.kind === 'tool' && !QUIET.test(chunk.name)) await enter('calling', toolName(chunk.name))
+      yield chunk
+    }
+  } finally {
+    await setPhase($, null).catch(() => undefined)
+  }
+  return stream.result
+}
+
 // Called from the pane's own tool.call: the engine allows one bare handler per event.
 export async function mainCallStart($: EngineInterface, e: { tool: string }): Promise<MainCall | null> {
   const input = e as unknown as Record<string, unknown>
   if (input.agentId || QUIET.test(e.tool)) return null
+  // Before the call's own time is read, so its first call never predates the turn.
+  await begin($)
   const at = await $.clock.now()
   const cwd = await $.session.cwd().catch(() => '')
   const id = typeof input.tool_use_id === 'string' ? input.tool_use_id : `${e.tool}-${at}`
   const call: MainCall = { id, tool: toolName(e.tool), label: labelOf(e.tool, input, cwd), at, ms: 0, isError: false, isWrite: WRITES.has(e.tool) }
-  const wasBusy = (await read($, main)).isBusy
-  await update($, main, p => ({ ...p, isBusy: true, turnAt: p.isBusy ? p.turnAt : at, active: [...p.active, call] }))
-  if (!wasBusy) tick($)
+  if (input.run_in_background === true) call.isBackground = true
+  await update($, main, p => ({ ...p, active: [...p.active, call] }))
   return call
 }
 
-export async function mainCallDone($: EngineInterface, call: MainCall | null, ran: { deny?: string; isError?: true }): Promise<void> {
+export async function mainCallDone($: EngineInterface, call: MainCall | null, ran: { deny?: string; isError?: true; result?: unknown }): Promise<void> {
   if (!call) return
   const end = await $.clock.now()
   const done: MainCall = { ...call, ms: end - call.at, isError: ran.deny !== undefined || ran.isError === true }
-  await update($, main, p => ({ ...p, active: p.active.filter(c => c.id !== call.id), log: [...p.log, done].slice(-20) }))
+  // Sent there by hand, with ctrl+b: only the result says so.
+  if ((ran.result as { backgroundTaskId?: unknown } | null | undefined)?.backgroundTaskId) done.isBackground = true
+  await update($, main, p => ({
+    ...p,
+    active: p.active.filter(c => c.id !== call.id),
+    log: [...p.log, done].slice(-KEEP),
+    // A call left over from a turn that was stopped counts for neither.
+    calls: (p.calls ?? 0) + (call.at >= p.turnAt ? 1 : 0),
+    failed: (p.failed ?? 0) + (done.isError && call.at >= p.turnAt ? 1 : 0),
+  }))
+}
+
+export async function mainNow($: EngineInterface): Promise<MainThread> {
+  return read($, main)
 }
 
 export async function isMainBusy($: EngineInterface): Promise<boolean> {
@@ -98,22 +163,14 @@ export async function mainTurnAt($: EngineInterface): Promise<number> {
 
 export async function mainTurnDone($: EngineInterface): Promise<void> {
   const at = await $.clock.now()
-  await update($, main, p => ({ ...p, isBusy: false, active: [], lastTurnMs: p.turnAt ? at - p.turnAt : 0 }))
+  await update($, main, p => ({ ...p, isBusy: false, active: [], phase: undefined, lastTurnMs: p.turnAt ? at - p.turnAt : 0 }))
 }
 
 export const registerNow = (on: Parameters<Register>[0]): void => {
   on('prompt.submit', async ($, e, next) => {
-    const at = await $.clock.now()
-    const wasBusy = (await read($, main)).isBusy
-    await update($, main, p => ({ ...p, isBusy: true, turnAt: p.isBusy ? p.turnAt : at }))
-    if (!wasBusy) tick($)
+    await begin($)
     return next(e)
   })
-}
-
-type Ui = {
-  Box: (p: Record<string, unknown>) => JSX.Element
-  Text: (p: Record<string, unknown>) => JSX.Element
 }
 
 /** Whether Claude works or waits, and for how long, in a few words. */
@@ -121,31 +178,4 @@ export async function mainHead($: EngineInterface): Promise<string> {
   const m = await read($, main)
   if (m.isBusy) return `Working ${fmtAgo((await $.clock.now()) - m.turnAt)}`
   return m.lastTurnMs ? 'Waiting for you' : 'Ready'
-}
-
-/** The pane's body, agents first, with one line under it for what the main thread is doing. */
-export async function nowOver($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], body: JSX.Element): Promise<JSX.Element> {
-  const { Box, Text } = $.ui.resolve(e) as unknown as Ui
-  const m = await read($, main)
-  const at = await $.clock.now()
-  const current = m.active.at(-1) ?? (m.isBusy ? m.log.at(-1) : undefined)
-  const head = m.isBusy ? `Working ${fmtAgo(at - m.turnAt)}` : m.lastTurnMs ? `Waiting for you · last turn ${fmtAgo(m.lastTurnMs)}` : 'Ready'
-
-  return (
-    <Box flexDirection="column">
-      {body}
-      <Box key="now-main" flexDirection="column" height={2} marginTop={1} paddingLeft={1}>
-        <Text color={m.isBusy ? '#5fd7ff' : '#8a8a8a'} bold={m.isBusy} wrap="truncate-end">
-          {m.isBusy ? '● ' : '○ '}
-          {head}
-        </Text>
-        {current && (
-          <Text color="#8a8a8a" wrap="truncate-end">
-            {'  '}
-            {current.label || current.tool}
-          </Text>
-        )}
-      </Box>
-    </Box>
-  )
 }

@@ -22,6 +22,11 @@ export const SILENT_MS = 10 * 60_000
 
 export const isSilent = (a: AgentRun, at: number): boolean => a.status === 'running' && at - Math.max(a.startedAt, a.seenAt ?? 0) > SILENT_MS
 
+const STALE_MS = 30 * 60_000
+// A named agent never reports its turns here, so its run would say "running" for good.
+export const isStale = (a: AgentRun, at: number): boolean => a.steps === 0 && at - a.startedAt > STALE_MS
+export const live = (list: AgentRun[], at: number): AgentRun[] => list.filter(a => a.status !== 'running' || !isStale(a, at))
+
 export type Stale = { runs: number; steps: number }
 
 /** Steps count only while neither Claude nor an agent that still reports is at work. */

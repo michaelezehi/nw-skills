@@ -44,6 +44,8 @@ export type AgentRun = {
   stepDone?: number
   stepTotal?: number
   stepNote?: string
+  /** The call it is in now, in plain words, or that it is thinking. */
+  doing?: string
   /** The run's final answer, capped; what its digest is cut from. */
   report?: string
   /** Sent with the worker's last `step`; each wins over the report. */
@@ -94,7 +96,7 @@ export type FilesStrip = {
   tick: number
 }
 
-/** One main-thread tool call, as the Now section at the top of the pane lists it. */
+/** One main-thread tool call, as the pane's activity list shows it. */
 export type MainCall = {
   id: string
   tool: string
@@ -103,6 +105,16 @@ export type MainCall = {
   ms: number
   isError: boolean
   isWrite: boolean
+  /** Sent to the background: the call is over, its process may not be. */
+  isBackground?: boolean
+}
+
+/** What the main thread does between its calls, read off the response as it streams. */
+export type MainPhase = {
+  kind: 'asking' | 'thinking' | 'writing' | 'calling'
+  /** The tool whose arguments are being written, for `calling`. */
+  tool?: string
+  at: number
 }
 
 export type MainThread = {
@@ -111,6 +123,10 @@ export type MainThread = {
   lastTurnMs: number
   active: MainCall[]
   log: MainCall[]
+  phase?: MainPhase
+  /** This turn's finished calls and how many of them failed; the log keeps only the newest. */
+  calls?: number
+  failed?: number
   tick: number
 }
 

@@ -201,6 +201,7 @@ function agentCard(ui: Ui, p: PaneProps, a: AgentRun): JSX.Element {
   const status = STATUS[a.status] ?? STATUS.running!
   const model = a.effort ? `${look.modelName(a.model)} · ${a.effort}` : look.modelName(a.model)
   const steps = a.stepTotal ? `${a.stepDone ?? 0}/${a.stepTotal}${a.stepNote ? ' · ' + a.stepNote : ''}` : ''
+  const doing = a.status === 'running' ? (a.doing ?? '') : ''
   const stats = `ctx ${look.ctxOf(a)}% · ${look.fmtTokens(a.contextTokens)} ≈${look.fmtCost(a.costUsd)} ${look.fmtTime(look.elapsed(a, p.at))}`
   const isRunning = a.status === 'running'
   const lineW = Math.max(10, p.columns - CRAB_COLS - 3)
@@ -220,8 +221,16 @@ function agentCard(ui: Ui, p: PaneProps, a: AgentRun): JSX.Element {
           <Text dimColor> {model}</Text>
         </Text>
         <Box flexDirection="row" justifyContent="space-between">
-          <Text wrap="truncate-end">{steps}</Text>
-          <Text dimColor>{stats}</Text>
+          <Box flexGrow={1} flexShrink={1}>
+            <Text wrap="truncate-end">
+              {steps}
+              {steps && doing ? ' · ' : ''}
+              <Text color="#5fd7ff">{doing}</Text>
+            </Text>
+          </Box>
+          <Box flexShrink={0} marginLeft={2}>
+            <Text dimColor>{stats}</Text>
+          </Box>
         </Box>
         <Raster key={`line-${a.id}`} columns={lineW} rows={1} cells={lineCells(lineW, look.progressOf(a), rgbOf(tint), isRunning ? p.frame : null)} />
         {isOpen && digestBlock(ui, a, lineW, look.s.noReport ?? 'No report yet')}

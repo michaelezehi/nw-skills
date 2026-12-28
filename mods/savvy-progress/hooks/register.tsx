@@ -3,18 +3,20 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { AgentRun, Flow, Panel, Phase, PlannedTask } from '../types'
 
+import { activityUnder } from './activity'
+import { agentCallDone, agentCallStart } from './agentCalls'
 import { cardTitle, digestBlock, isFinished } from './digest'
 import { frameOf, partyFrame, startMotion } from './motion'
 import type { Motion } from './motion'
-import { digestRows } from './summary'
 import { H, agentSvg, compactSvg, headerHeight, headerSvg, plannedSvg, rowSvg } from './svg'
 import { costOf, windowOf } from './pricing'
-import { filesRows, filesUnder, keepFilesShut, noteFiles } from './files'
-import { NOW_ROWS, isMainBusy, mainCallDone, mainCallStart, mainHead, mainTurnAt, mainTurnDone, nowOver, registerNow } from './now'
+import { filesUnder, keepFilesShut, noteFiles } from './files'
+import { isMainBusy, mainCallDone, mainCallStart, mainHead, mainTurnAt, mainTurnDone, registerNow, watched } from './now'
 import { BAR_PAD, board, isFoldedAt, norm, rowsOf } from './board'
-import { isSilent, plannedOf, staleOf } from './steps'
+import { roomOf, rowsNeeded } from './room'
+import { isSilent, isStale, live, plannedOf, staleOf } from './steps'
 import { PANEL_COLUMNS, STRIP_COLUMNS, STRIP_ROWS, strip } from './strip'
-import { paneRows, terminalPane } from './terminal'
+import { terminalPane } from './terminal'
 import type { Look } from './terminal'
 import { registerScene, sceneCall, sceneTrouble, sceneUnder, startScene } from './scene'
 
@@ -152,11 +154,6 @@ const blank = (): Flow => ({
   isFinished: false,
   tasks: [],
 })
-
-const STALE_MS = 30 * 60_000
-// A named agent never reports its turns here, so its run would say "running" for good.
-const isStale = (a: AgentRun, at: number): boolean => a.steps === 0 && at - a.startedAt > STALE_MS
-const live = (list: AgentRun[], at: number): AgentRun[] => list.filter(a => a.status !== 'running' || !isStale(a, at))
 
 // Takes the runs that went quiet for good off the panel.
 async function dropStale($: EngineInterface): Promise<void> {
@@ -327,30 +324,6 @@ async function paneOf($: EngineInterface): Promise<{ isPlaced: boolean } | undef
   }
 }
 
-// The rows the pane's own drawing takes, with every card whole.
-async function rowsNeeded($: EngineInterface): Promise<number> {
-  const list = await read($, agents)
-  const f = await read($, flow)
-  const p = await read($, panel)
-  const running = list.filter(a => a.status === 'running').length
-  return NOW_ROWS + paneRows({
-    title: f && !f.isFinished ? f.title : '',
-    running,
-    finished: list.length - running,
-    planned: plannedOf(f, list).length,
-    isCompact: p.isCompact,
-    isDoneCollapsed: p.isDoneCollapsed,
-    open: list.filter(a => isFinished(a) && (p.expanded ?? []).includes(a.id)).reduce((n, a) => n + digestRows(a), 0),
-  })
-}
-
-// What the pane has left for the scene, under its own drawing and over the files strip.
-async function freeRoom($: EngineInterface, props: { bodyColumns: number; scroll: { bodyRows: number } }): Promise<{ columns: number; rows: number }> {
-  const isEmpty = (await read($, agents)).length === 0 && !(await read($, flow))
-  const used = (await rowsNeeded($)) + (await filesRows($)) + (isEmpty ? 4 : 0)
-  return { columns: props.bodyColumns, rows: props.scroll.bodyRows - used }
-}
-
 // Opens the pane, or resizes an open one: tall enough for every card, or the slim strip.
 async function openPane($: EngineInterface): Promise<void> {
   if ((await read($, panel)).isStrip) await $.ui.open({ id: PANE, title: tr().pane, rows: STRIP_ROWS, columns: STRIP_COLUMNS })
@@ -404,6 +377,12 @@ async function autoOpen($: EngineInterface): Promise<void> {
   if (hive?.value === true) return
   await update($, panel, prev => ({ ...prev, autoOpenedFor: key }))
   if (!(await paneOf($))?.isPlaced) await openPane($).catch(() => undefined)
+}
+
+// The pane from the top: the agents, what the main thread is doing, the scene, the files strip.
+async function paneUnder($: EngineInterface, e: Parameters<typeof sceneUnder>[1] & { props: { bodyColumns: number; scroll: { bodyRows: number } } }, body: JSX.Element): Promise<JSX.Element> {
+  const room = await roomOf($, e.props)
+  return filesUnder($, e, await sceneUnder($, e, { columns: room.columns, rows: room.scene }, await activityUnder($, e, room, body)))
 }
 
 export const register: Register = (on, options) => {
@@ -591,8 +570,8 @@ export const register: Register = (on, options) => {
 
   // Each model request of a subagent: live context, tokens and cost.
   on('turn.step', async function* ($, e, next) {
-    const result = yield* next(e)
     const agentId = e.agentId
+    const result = yield* agentId ? next(e) : watched($, next(e))
     const usage = result.usage
     if (!usage) return result
     if (!agentId) {
@@ -683,14 +662,11 @@ export const register: Register = (on, options) => {
       void autoOpen($).catch(() => undefined)
     }
     void sceneCall($, e.tool).catch(() => undefined)
+    await agentCallStart($, e)
     const result = await next(e)
     if (result.deny === undefined && result.isError === true) sceneTrouble()
     await mainCallDone($, call, result)
-    const { agentId } = e
-    if (agentId) {
-      const seenAt = await $.clock.now()
-      await update($, agents, list => list.map(a => (a.agentId === agentId ? { ...a, seenAt } : a)))
-    }
+    await agentCallDone($, e)
     void noteFiles($, e, result)
     return result
   })
@@ -720,7 +696,7 @@ export const register: Register = (on, options) => {
     })
   })
 
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => filesUnder($, e, await sceneUnder($, e, await freeRoom($, e.props), await nowOver($, e, await (async () => {
+  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => paneUnder($, e, await (async () => {
     const s = tr()
     const ui = $.ui.resolve(e)
     const { Box, Text, Button } = ui
@@ -911,7 +887,7 @@ export const register: Register = (on, options) => {
         )}
       </Box>
     )
-  })()))))
+  })()))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const f = await read($, flow)

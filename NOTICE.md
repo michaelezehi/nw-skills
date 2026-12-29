@@ -14,4 +14,5 @@ These skills started from other people's work and carry my changes. The upstream
 | writing-clearly-and-concisely | [softaworks/agent-toolkit](https://github.com/softaworks/agent-toolkit) | MIT |
 | gtm | [emotixco/claude-skills-founder](https://github.com/emotixco/claude-skills-founder) | MIT |
 | savvy-progress (mod) | [johnnyvizz/claude-kit](https://github.com/johnnyvizz/claude-kit) | MIT |
-
+| fasta (installs and runs the tool, copies none of its code) | [EL4CTEO/fast-anything](https://github.com/EL4CTEO/fast-anything) | MIT or Apache-2.0 |
+| fasta (report fonts) | [Inter](https://github.com/rsms/inter), [Space Grotesk](https://github.com/floriankarsten/space-grotesk) | OFL-1.1 |

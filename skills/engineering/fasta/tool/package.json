@@ -1,0 +1,7 @@
+{
+  "name": "fasta-tool",
+  "private": true,
+  "dependencies": {
+    "@el4cteo/fast-anything": "4.0.1"
+  }
+}

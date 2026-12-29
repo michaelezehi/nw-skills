@@ -29,7 +29,7 @@ Copy any folder under `skills/<category>/` into `~/.claude/skills/`, and any fil
 
 Several skills point at `~/.claude/skills/unlazy/scripts/gate-check.mjs` and `~/.claude/skills/unslop/SKILL.md`. Install unlazy and unslop first if you take only a few.
 
-## Skills (53)
+## Skills (54)
 
 ### Engineering
 
@@ -43,6 +43,7 @@ Several skills point at `~/.claude/skills/unlazy/scripts/gate-check.mjs` and `~/
 | [`convex-backup-cron`](skills/engineering/convex-backup-cron/SKILL.md) | Install a 4x-daily production backup cron for Convex + DigitalOcean Spaces projects. | Original |
 | [`dbs`](skills/engineering/dbs/SKILL.md) | Alias for deployment-build-speed. | Original |
 | [`deployment-build-speed`](skills/engineering/deployment-build-speed/SKILL.md) | Install the fast-ship pattern in a Docker project: rebuild only the images whose inputs changed, pull CI-built images, fall back to the on-server build, keep no registry token on the server. | Original |
+| [`fasta`](skills/engineering/fasta/SKILL.md) | Find what is slow in any project with [Fast Anything](https://github.com/EL4CTEO/fast-anything), test fixes in private copies and write a colourful HTML report in plain words, with patches and technical detail one click away. | Original, runs a pinned Fast Anything 4.0.1 |
 | [`og`](skills/engineering/og/SKILL.md) | Install a dynamic Open Graph / Twitter social card route into a Next.js project. | Original |
 | [`own-goal`](skills/engineering/own-goal/SKILL.md) | Run a goal or a whole PRD to completion: a verifiable completion condition worked in a loop until met, with an accountability record and a /reviewer gate. | Original |
 | [`pr-review`](skills/engineering/pr-review/SKILL.md) | Review any GitHub pull request with proof: isolate in a git worktree, run tests and the app, verify bug fixes with base reproduction and revert checks, deduplicate against review bots, render an optional HTML report, and post only the findings you pick. | Original |

@@ -62,12 +62,6 @@ export function parseTracker(source: string): Tracker | null {
   return tracker.steps.length > 0 ? tracker : null
 }
 
-/** The source of the last closed tracker fence in a reply, or null when it holds none. */
-export function lastFence(text: string): string | null {
-  const all = [...text.replace(/\r/g, '').matchAll(/^```tracker[^\n]*\n([\s\S]*?)^```\s*$/gm)]
-  return all.at(-1)?.[1]?.trim() ?? null
-}
-
 export type Part = { kind: 'markdown'; text: string } | { kind: 'tracker'; tracker: Tracker; source: string }
 
 /** A reply as its tracker cards and the markdown around them; a fence that reads as none stays text. */
@@ -90,6 +84,9 @@ export function splitFences(text: string): Part[] {
   prose(clean.slice(at))
   return out
 }
+
+/** The source of the last tracker card in a reply, or null when it draws none: a fence that reads as no card must not fold the others. */
+export const lastFence = (text: string): string | null => splitFences(text).findLast(p => p.kind === 'tracker')?.source ?? null
 
 /** What a badge asks for: a stop reads red, something waiting on a person yellow. */
 export function badgeTone(badge: string): 'bad' | 'wait' | 'none' {

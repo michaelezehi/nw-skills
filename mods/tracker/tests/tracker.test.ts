@@ -32,8 +32,10 @@ describe('tracker parse', () => {
     expect(openByDefault(t.steps)).toBe(1)
   })
 
-  test('finds the last closed fence of a reply', () => {
-    expect(lastFence('a\n```tracker\n● One\n● 1. x\n```\nb\n```tracker\n● Two\n```\n')).toBe('● Two')
+  test('finds the last closed fence of a reply that draws as a card', () => {
+    expect(lastFence('a\n```tracker\n● One\n● 1. x\n```\nb\n```tracker\n● Two\n● 1. y\n```\n')).toBe('● Two\n● 1. y')
+    expect(lastFence('a\n```tracker\n● One\n● 1. x\n```\nb\n```tracker\n● Two\n```\n')).toBe('● One\n● 1. x')
+    expect(lastFence('```tracker\n● No steps\n```')).toBeNull()
     expect(lastFence('```tracker\n● open')).toBeNull()
     expect(lastFence('```sh\nls\n```')).toBeNull()
   })
@@ -51,6 +53,16 @@ describe('tracker parse', () => {
     expect(await (await mount('new', '● Newer\n● 1. Ship it [ok]')).find({ key: 'tracker-card' })).toBeDefined()
     await old.press({ key: 'tracker-open' })
     expect(await old.find({ key: 'tracker-card' })).toBeDefined()
+  })
+
+  test('a fence with no steps leaves the newest card whole', async ($, on) => {
+    on('turn.step', async function* () {
+      return { turnId: 't', index: 0, answer: '```tracker\n● Nothing to list yet\n```\n', toolUses: [], stopReason: null, usage: null }
+    } as never)
+    const card = await $.ui.mount({ plugin: 'tracker', surface: 'terminal', component: 'CodeBlock', requestId: 'only', props: { language: 'tracker', source: FENCE, isClosed: true } } as never)
+    for await (const _ of $.turn.step({ turnId: 't', index: 0, model: 'claude-opus-5-6', messages: [], system: [] } as never) as unknown as AsyncIterable<unknown>);
+    expect(await card.find({ key: 'tracker-old' })).toBeUndefined()
+    expect(await card.find({ key: 'tracker-card' })).toBeDefined()
   })
 
   test('reads steps with no dot after the number, as replies often write them', () => {

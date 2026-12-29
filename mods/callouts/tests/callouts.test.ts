@@ -36,7 +36,10 @@ function world(on: On, theme?: string) {
   const files = new Map<string, string>()
   if (theme) files.set(THEME, theme)
   const toasts: string[] = []
-  on('fs.read', ($, e) => (files.has(e.path) ? { value: files.get(e.path) } : { deny: 'ENOENT' }))
+  // Files that are there but cannot be read, such as one owned by another user.
+  const locked = new Set<string>()
+  on('fs.read', ($, e) => (files.has(e.path) && !locked.has(e.path) ? { value: files.get(e.path) } : { deny: locked.has(e.path) ? 'EACCES' : 'ENOENT' }))
+  on('fs.exists', ($, e) => ({ value: files.has(e.path) }))
   on('fs.write', ($, e) => {
     files.set(e.path, e.text)
     return { value: null }
@@ -60,7 +63,7 @@ function world(on: On, theme?: string) {
   on('turn.complete', () => ({ text: '' }))
   on('command.register', ($, e) => ({ value: { command: e.name } }))
   mock.store(on)
-  return { sent, waits, drawn, files, toasts, clock }
+  return { sent, waits, drawn, files, locked, toasts, clock }
 }
 
 const turn = (answer: string) => ({ answer, durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' }) as never
@@ -377,6 +380,39 @@ describe('secrets', () => {
     expect(files.get('/repo/apps/web/.env.local')).toBe('NEXT_PUBLIC_URL=http://localhost:3000\nOPENROUTER_API_KEY=sk-or-v1-abc\n')
     expect(sent).toEqual(['Saved OPENROUTER_API_KEY to apps/web/.env.local (12 characters; the value is not in this chat).'])
     expect(sent.join(' ')).not.toContain('sk-or')
+  })
+
+  const save = async ($: any, target: string) => {
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    await $.turn.complete(turn(`> [!SECRET] ${target}`))
+    const row = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+    await row.input({ key: 'secret-0', text: 'sk-new', kind: 'change' } as never)
+    await row.input({ key: 'secret-0', text: '••••••', kind: 'submit' } as never)
+  }
+  const settle = async (isDone: () => boolean) => {
+    for (let i = 0; i < 100 && !isDone(); i++) await new Promise(r => setTimeout(r, 5))
+  }
+
+  test('a .env file that cannot be read is left alone, and the card stays to try again', async ($, on) => {
+    const { sent, files, locked, toasts } = world(on)
+    const env = '/repo/.env'
+    files.set(env, 'DATABASE_URL=postgres://keep-me\n')
+    locked.add(env)
+    await save($, 'API_KEY in .env')
+    await settle(() => toasts.length > 0 || sent.length > 0)
+    expect(files.get(env)).toBe('DATABASE_URL=postgres://keep-me\n')
+    expect(toasts).toEqual(['The key could not be saved.'])
+    expect(sent).toEqual([])
+    const after = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+    expect(await after.find({ key: 'secret-0' })).toBeDefined()
+  })
+
+  test('a .env file that is not there yet is made with the key', async ($, on) => {
+    const { sent, files, toasts } = world(on)
+    await save($, 'API_KEY in .env')
+    await settle(() => toasts.length > 0 || sent.length > 0)
+    expect(toasts).toEqual([])
+    expect(files.get('/repo/.env')).toBe('API_KEY=sk-new\n')
   })
 })
 

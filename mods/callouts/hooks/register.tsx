@@ -86,7 +86,8 @@ async function saveSecret($: EngineInterface, c: Callout): Promise<void> {
   const cwd = await $.session.cwd()
   if (!cwd.startsWith('/')) throw new Error('no working directory')
   const path = `${cwd.replace(/\/+$/, '')}/${c.secret.path}`
-  const before = await $.fs.read(path).then(out => (typeof out === 'string' ? out : ''), () => '')
+  // Only a missing file starts empty. One that is there but cannot be read stops the save, or its other keys are lost.
+  const before = (await $.fs.exists(path)) ? await $.fs.read(path) : ''
   await $.fs.write(path, upsertEnv(before, name, value))
   await drop($, c)
   await $.prompt.submit({ text: `Saved ${name} to ${c.secret.path} (${value.length} characters; the value is not in this chat).`, wait: false })

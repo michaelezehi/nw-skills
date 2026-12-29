@@ -190,7 +190,7 @@ export async function activityUnder(
   }
 
   // Inside the frame and its padding, and the words' part of that beside the quest.
-  const inside = Math.max(16, room.columns - 4)
+  const inside = Math.max(16, room.columns - (room.isFramed ? 4 : 0))
   const isSquare = room.quest !== null && !room.quest.isWide
   const width = inside - (isSquare ? QUEST_COLUMNS : 0)
   const isNow = item?.kind === 'live' || item?.kind === 'phase'
@@ -223,7 +223,7 @@ export async function activityUnder(
   const head = (
     <Box flexDirection="row" gap={2}>
       {room.hasWide && <Button key="quest-size" label={size} plain dimColor onPress={toggle.questWide} />}
-      <Text color={m.isBusy ? LOOK.live.color : MUTED}>{clock}</Text>
+      <Text color={m.isBusy ? LOOK.live.color : MUTED}>{!m.isBusy && m.lastTurnMs && width < 40 ? fmtAgo(m.lastTurnMs) : clock}</Text>
     </Box>
   )
 
@@ -233,8 +233,8 @@ export async function activityUnder(
       <Box
         key="now-main"
         flexDirection="column"
-        marginTop={1}
-        {...(isTerminal ? { width: room.columns, borderStyle: 'round', borderColor: isNow ? LOOK[item!.kind].color : FRAME, paddingLeft: 1, paddingRight: 1 } : {})}
+        marginTop={room.isFramed ? 1 : 0}
+        {...(isTerminal && room.isFramed ? { width: room.columns, borderStyle: 'round', borderColor: isNow ? LOOK[item!.kind].color : FRAME, paddingLeft: 1, paddingRight: 1 } : {})}
       >
         <Box key="now-body" flexDirection="row">
           {isSquare && <Box flexShrink={0} width={QUEST_COLUMNS}>{picture}</Box>}

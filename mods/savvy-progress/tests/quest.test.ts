@@ -210,7 +210,7 @@ describe('quest', () => {
     expect(await panel.find({ key: 'now-main' })).toBeDefined()
   })
 
-  test('a short pane or a narrow one does without it, and an ordinary dock has it', async ($, on) => {
+  test('a narrow pane does without it; a short one has it, as it takes no rows of its own', async ($, on) => {
     const clock = mock.clock(on, { now: 1_000 })
     mock.store(on)
     on('session.cwd', () => ({ value: '/work' }))
@@ -220,7 +220,7 @@ describe('quest', () => {
     on('tool.call', () => ({ result: 'ok' }) as never)
     await $.tool.call({ tool: 'Bash', command: 'ls' } as never)
     await clock.settle()
-    for (const [pane, has] of [[paneOf(9), false], [paneOf(50, 44), false], [paneOf(20, 60), true]] as const) {
+    for (const [pane, has] of [[paneOf(9), true], [paneOf(50, 44), false], [paneOf(20, 60), true]] as const) {
       const panel = await $.ui.mount(pane)
       expect(await panel.find({ key: 'now-main' })).toBeDefined()
       expect((await panel.find({ key: 'quest' })) !== undefined).toBe(has)

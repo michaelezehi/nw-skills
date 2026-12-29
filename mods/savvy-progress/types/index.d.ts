@@ -78,6 +78,8 @@ export type SceneState = {
 export type Panel = {
   isCompact: boolean
   isDoneCollapsed: boolean
+  /** The person opened what a short pane had folded: it stays open though it must scroll. */
+  isKept?: boolean
   autoOpenedFor: string
   /** Closed by hand: the panel stands as a slim strip until opened again. */
   isStrip?: boolean

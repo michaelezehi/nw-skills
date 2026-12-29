@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, TurnStepChunk } from 'claude-code'
+import type { EngineInterface, TurnStepChunk } from 'claude-code'
 
 import type { MainCall, MainPhase, MainThread } from '../types'
 
@@ -90,7 +90,7 @@ function tick($: EngineInterface): void {
 }
 
 // The turn's first sign of work, whichever comes first: a prompt, a request or a call.
-async function begin($: EngineInterface): Promise<void> {
+export async function begin($: EngineInterface): Promise<void> {
   const at = await $.clock.now()
   const wasBusy = (await read($, main)).isBusy
   await update($, main, p => (p.isBusy ? p : { ...p, isBusy: true, turnAt: at, calls: 0, failed: 0, phase: undefined }))
@@ -172,13 +172,6 @@ export async function mainTurnAt($: EngineInterface): Promise<number> {
 export async function mainTurnDone($: EngineInterface, isStopped = false): Promise<void> {
   const at = await $.clock.now()
   await update($, main, p => ({ ...p, isBusy: false, isStopped, active: [], phase: undefined, lastTurnMs: p.turnAt ? at - p.turnAt : 0 }))
-}
-
-export const registerNow = (on: Parameters<Register>[0]): void => {
-  on('prompt.submit', async ($, e, next) => {
-    await begin($)
-    return next(e)
-  })
 }
 
 /** Whether Claude works or waits, and for how long, in a few words. */

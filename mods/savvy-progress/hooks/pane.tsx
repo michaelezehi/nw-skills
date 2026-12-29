@@ -12,7 +12,7 @@ import { sceneUnder } from './scene'
 
 const panel = atom({ plugin: 'savvy-progress', key: 'panel' } as const, { isCompact: false, isDoneCollapsed: false, autoOpenedFor: '', expanded: [] } as Panel)
 
-type Site = Parameters<typeof sceneUnder>[1] & { props: { bodyColumns: number; scroll: { bodyRows: number } } }
+type Site = Parameters<typeof sceneUnder>[1] & { props: { bodyColumns: number; placement?: string; scroll: { bodyRows: number } } }
 
 /** The pane from the top: the agents, what the main thread is doing, one picture, the files strip. */
 export async function paneUnder($: EngineInterface, e: Site, body: JSX.Element, refit: () => Promise<void>): Promise<JSX.Element> {

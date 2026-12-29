@@ -31,15 +31,16 @@ function world(on: On) {
 const settle = () => new Promise(r => setTimeout(r, 20))
 
 describe('strip', () => {
-  test('any work opens the panel; closed by hand it stays shut until the next turn', async ($, on) => {
+  test('a prompt opens the panel; closed by hand it stays shut until the next turn', async ($, on) => {
     const { clock, panes, opens } = world(on)
     await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
     await $.prompt.submit({ text: 'go' } as never)
-    expect(opens).toEqual([])
+    expect(opens).toEqual(['savvy-agents'])
     await $.tool.call({ tool: 'Read', file_path: '/repo/a.ts' } as never)
     await settle()
-    expect(opens).toEqual(['savvy-agents'])
+    expect(opens.length).toBe(1)
     panes.length = 0
+    await $.prompt.submit({ text: 'typed over the running turn' } as never)
     await $.tool.call({ tool: 'Read', file_path: '/repo/b.ts' } as never)
     await settle()
     expect(opens.length).toBe(1)

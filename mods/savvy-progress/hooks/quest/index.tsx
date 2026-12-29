@@ -48,7 +48,7 @@ export const fitsWide = (inside: number, spare: number): boolean => inside >= WI
 /** How the quest is shown: as the person chose it, the square where the strip does not fit, or not at all. */
 export async function questShape($: EngineInterface, inside: number, spare: number, wanted: number): Promise<Shape | null> {
   const s = await read($, scene)
-  if (s.isQuestOff || spare < 0) return null
+  if (s.isQuestOff) return null
   if (s.isQuestWide && fitsWide(inside, spare)) return wideOf(inside, Math.max(WIDE_LEAST.rows, Math.min(WIDE_MOST.rows, spare - 1 - wanted)))
   return inside - QUEST_COLUMNS >= LEAST_WORDS ? SQUARE : null
 }

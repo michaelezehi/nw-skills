@@ -10,16 +10,18 @@ import type { Motion } from './motion'
 import { H, agentSvg, compactSvg, headerHeight, headerSvg, plannedSvg, rowSvg } from './svg'
 import { costOf, windowOf } from './pricing'
 import { keepFilesShut, noteFiles } from './files'
-import { isMainBusy, mainCallDone, mainCallStart, mainHead, mainTurnAt, mainTurnDone, registerNow, watched } from './now'
+import { isMainBusy, mainCallDone, mainCallStart, mainHead, mainTurnDone, watched } from './now'
 import { BAR_PAD, board, isFoldedAt, norm, rowsOf } from './board'
 import { registerShow, startShow } from './idle'
 import { registerQuest, startQuest } from './quest'
+import { PANE, bringUp, isInline, namePane, paneOf, refit, registerOpen, setStrip } from './open'
 import { paneUnder } from './pane'
-import { rowsNeeded } from './room'
+import { fittedPanel } from './room'
 import { isSilent, isStale, live, plannedOf, staleOf } from './steps'
-import { PANEL_COLUMNS, STRIP_COLUMNS, STRIP_ROWS, strip } from './strip'
+import { strip } from './strip'
 import { terminalPane } from './terminal'
 import type { Look } from './terminal'
+import { registerWaiting } from './waiting'
 import { registerWeek, startWeek } from './week'
 import { registerScene, sceneCall, sceneTrouble, startScene } from './scene'
 
@@ -35,7 +37,6 @@ const now = atom({ plugin: 'savvy-progress', key: 'now' } as const, 0)
 
 const TOOL = 'mcp__savvy-progress__progress'
 const STEP_TOOL = 'mcp__savvy-progress__step'
-const PANE = 'savvy-agents'
 const PHASES: readonly Phase[] = ['plan', 'design', 'delegate', 'review', 'close']
 const ACCENT = '#8f8cf4'
 const DONE = '#5fbf8f'
@@ -317,22 +318,6 @@ const look = (): Look => ({
   progressOf,
 })
 
-// The agents pane as the surface holds it; undefined when it is closed or the
-// host cannot say, so a failed lookup never costs the bar or the spawn.
-async function paneOf($: EngineInterface): Promise<{ isPlaced: boolean } | undefined> {
-  try {
-    return (await $.ui.panes()).find(p => p.id === PANE)
-  } catch {
-    return undefined
-  }
-}
-
-// Opens the pane, or resizes an open one: tall enough for every card, or the slim strip.
-async function openPane($: EngineInterface): Promise<void> {
-  if ((await read($, panel)).isStrip) await $.ui.open({ id: PANE, title: tr().pane, rows: STRIP_ROWS, columns: STRIP_COLUMNS })
-  else await $.ui.open({ id: PANE, title: tr().pane, rows: await rowsNeeded($), columns: PANEL_COLUMNS })
-}
-
 // Takes what has gone stale off the panel. It stops no process: an agent that speaks up again
 // is still running, the panel has only stopped listing it.
 async function clearStale($: EngineInterface): Promise<void> {
@@ -345,12 +330,6 @@ async function clearStale($: EngineInterface): Promise<void> {
   $.ui.toast(`Cleared ${[count(runs, 'silent agent'), count(steps, 'step')].filter(Boolean).join(' and ') || 'nothing'}`)
 }
 
-// Opens the whole panel, or shrinks an open one to its strip.
-async function setStrip($: EngineInterface, isStrip: boolean): Promise<void> {
-  await update($, panel, prev => ({ ...prev, isStrip }))
-  await openPane($)
-}
-
 // Opens the agents pane, or shrinks it when it is up; true when it ends up open.
 async function togglePane($: EngineInterface): Promise<boolean> {
   const isOpen = (await paneOf($)) !== undefined && !(await read($, panel)).isStrip
@@ -360,11 +339,6 @@ async function togglePane($: EngineInterface): Promise<boolean> {
   return !isOpen
 }
 
-// Fits an open pane to what it holds now.
-async function refit($: EngineInterface): Promise<void> {
-  if ((await paneOf($))?.isPlaced) await openPane($)
-}
-
 // Opens or closes a finished card's digest, then fits the pane to it.
 async function toggleOpen($: EngineInterface, id: string): Promise<void> {
   await update($, panel, prev => {
@@ -372,19 +346,6 @@ async function toggleOpen($: EngineInterface, id: string): Promise<void> {
     return { ...prev, expanded: ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id].slice(-50) }
   })
   await refit($)
-}
-
-// Any work brings the panel up, once a turn, in the form the person left it: whole or the strip.
-async function autoOpen($: EngineInterface): Promise<void> {
-  const key = `turn-${await mainTurnAt($)}`
-  const p = await read($, panel)
-  if (p.autoOpenedFor === key) return
-  // The hive already shows the agents, and one window beside the chat is enough.
-  // `$.ui.panes` lists this mod's own panes alone, so the swarm mod says it itself.
-  const hive = (await $.state.get({ plugin: 'swarm', key: 'isOpen' } as never).catch(() => undefined)) as { value?: unknown } | undefined
-  if (hive?.value === true) return
-  await update($, panel, prev => ({ ...prev, autoOpenedFor: key }))
-  if (!(await paneOf($))?.isPlaced) await openPane($).catch(() => undefined)
 }
 
 export const register: Register = (on, options) => {
@@ -399,6 +360,7 @@ export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     lang = await detectLang($, options.language)
+    namePane(tr().pane)
     await dropStale($)
     await $.tool.register({
       name: 'progress',
@@ -475,7 +437,8 @@ export const register: Register = (on, options) => {
     kick()
     return started
   })
-  registerNow(on)
+  registerOpen(on)
+  registerWaiting(on)
   registerShow(on)
   registerQuest(on)
   registerWeek(on)
@@ -571,8 +534,8 @@ export const register: Register = (on, options) => {
     await update($, now, () => at)
     await update($, flow, p => (p ? { ...p, touchedAt: at } : p))
     kick()
-    await autoOpen($)
-    if ((await paneOf($))?.isPlaced) await openPane($)
+    await bringUp($, false)
+    await refit($)
     return started
   })
 
@@ -667,7 +630,7 @@ export const register: Register = (on, options) => {
     const call = await mainCallStart($, e)
     if (call) {
       kick()
-      void autoOpen($).catch(() => undefined)
+      void bringUp($, false).catch(() => undefined)
     }
     void sceneCall($, e.tool).catch(() => undefined)
     await agentCallStart($, e)
@@ -695,6 +658,7 @@ export const register: Register = (on, options) => {
     const list = live(await read($, agents), Math.max(at, await read($, now)))
     const isBusy = await isMainBusy($)
     return strip($.ui.resolve(e), {
+      isInline: isInline(),
       head: await mainHead($),
       isBusy,
       running: list.filter(a => a.status === 'running' && !isSilent(a, at)).length,
@@ -710,7 +674,7 @@ export const register: Register = (on, options) => {
     const { Box, Text, Button } = ui
     const list = live(await read($, agents), await $.clock.now())
     const f = await read($, flow)
-    const p: Panel = await read($, panel)
+    const p: Panel = await fittedPanel($, e.props, e.surface === 'terminal')
     const expanded = p.expanded ?? []
     const at = Math.max(await read($, now), ...list.map(a => a.startedAt), 0)
 
@@ -728,7 +692,7 @@ export const register: Register = (on, options) => {
         key="compact"
         label={p.isCompact ? s.expand : s.collapse}
         plain
-        onPress={() => update($, panel, prev => ({ ...prev, isCompact: !prev.isCompact }))}
+        onPress={() => update($, panel, prev => ({ ...prev, isCompact: !p.isCompact, isKept: p.isCompact }))}
       />
     )
     const toggleDone = (
@@ -736,7 +700,7 @@ export const register: Register = (on, options) => {
         key="done"
         label={`${p.isDoneCollapsed ? '▸' : '▾'} ${s.finished} · ${finished.length}`}
         plain
-        onPress={() => update($, panel, prev => ({ ...prev, isDoneCollapsed: !prev.isDoneCollapsed }))}
+        onPress={() => update($, panel, prev => ({ ...prev, isDoneCollapsed: !p.isDoneCollapsed, isKept: p.isDoneCollapsed }))}
       />
     )
     const clear = stale.runs + stale.steps > 0 && <Button key="clear-stale" label={s.clearStale} plain onPress={() => void clearStale($)} />

@@ -83,7 +83,7 @@ export function build(run) {
       const metric = m.metric ?? { speed: 'time', balanced: 'time' }[t.goal] ?? t.goal;
       const found = t.metrics[metric];
       if (!found) return void bad(at, `trial ${t.id} has no reading for ${metric}`);
-      return { ...found, metric, noun: m.noun, label: m.label ?? NAMES[metric] ?? metric, trial: t };
+      return { ...found, metric, noun: m.noun, none: m.none, label: m.label ?? NAMES[metric] ?? metric, trial: t };
     }
     need(m, at, 'label', 'source');
     if (!(m.before > 0) || !(m.after >= 0)) return void bad(at, 'needs "from", or numbers for before and after');

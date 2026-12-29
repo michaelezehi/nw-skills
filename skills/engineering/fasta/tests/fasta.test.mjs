@@ -78,7 +78,7 @@ function run(s, status, data = evidence(status)) {
   fs.mkdirSync(path.join(dir, 'evidence'));
   fs.writeFileSync(path.join(dir, 'run.json'), JSON.stringify({ name: 'demo', date: '2026-01-02', commit: 'abc1234', node: 'v24.1.0', machine: 'test', tool: '4.0.1' }));
   fs.writeFileSync(path.join(dir, 'evidence/t.json'), JSON.stringify(data));
-  fs.writeFileSync(path.join(dir, 'evidence/rows.txt'), 'rows now 400, changed 100');
+  fs.writeFileSync(path.join(dir, 'evidence/rows.txt'), 'rows now 400, changed 100, lost 0');
   fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify(s));
   const log = console.log;
   console.log = () => {};
@@ -104,6 +104,12 @@ test('says so when a change made something worse', () => {
   const html = run(spec(), 'keep', worse);
   assert.match(html, /10% more memory/);
   assert.match(html, /1\.08 to 1\.11 times worse/);
+});
+
+test('words a result of zero', () => {
+  const s = spec();
+  s.changes[0].measures[1] = { label: 'Rows lost', before: 100, after: 0, none: 'No rows lost', source: 'evidence/rows.txt' };
+  assert.match(run(s), /No rows lost/);
 });
 
 test('refuses numbers and claims the evidence does not hold', () => {

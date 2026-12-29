@@ -60,6 +60,7 @@ builder reads before, after, every run, the range and the noise.
 - `before`, `after`, `value` and table numbers must appear in the `source` file. Give raw numbers with a `unit`: `seconds`, `bytes`, or a plain word such as `rows`. The page turns 8666046 bytes into 8.26 MiB.
 - Add `"estimate": true` to a measure you worked out yourself. The page labels it.
 - `metric` picks another reading from the same trial: `time`, `memory` or `cpu`.
+- `noun` words the difference ("less data read"). `none` replaces "None left" when the after value is 0, such as "No answers lost".
 - Up to 4 hero figures and 8 named parts in `spend`.
 - `spend.whatif` takes its starting point from the first measure of the change in the same area. Set `"measure": 1` to use another, or `"cut": 0.4` for your own.
 

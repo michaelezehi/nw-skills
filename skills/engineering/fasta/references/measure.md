@@ -119,10 +119,17 @@ loaded. Count them in the workload, print the raw numbers for both versions and
 save that output as a text file in `RUN/evidence/`. Counts do not change with
 machine load, so they are the steadiest evidence you can give.
 
+**Repeated reads are the best place to look in a backend with tests.** Wrap the
+database layer the tests use, run the suite once, and record for each function
+how many rows it read and how many it had already read. Do this in a scratch
+copy, never in the project's `node_modules`, which may be shared. Tests that run
+in parallel can blame one function for another's reads, so confirm each find
+with a workload of its own.
+
 ## Traps
 
 - **`--json` after `--`** goes to the measured program. `save` puts it in the right place for you.
-- **Output that changes** between runs stops everything. Remove timers, random ids and today's date from what the script prints. `ignore_lines` in `fast.toml` skips a known timer line.
+- **Output that changes** between runs stops everything. Fix the clock at the top of the script, and remove timers and random ids from what it prints. If results differ after an edit, run the old code twice before you blame the edit. `ignore_lines` in `fast.toml` skips a known timer line.
 - **Runs under 20 ms** are mostly startup. Repeat the work inside the script until it takes at least 100 ms, and say so in the label.
 - **A busy laptop** adds noise. Run timings one after another, never side by side. Close builds and dev servers when noise passes about 10%, then verify again.
 - **Long workloads** waste time. 100 to 300 ms per run is enough for a clear answer in under a minute.

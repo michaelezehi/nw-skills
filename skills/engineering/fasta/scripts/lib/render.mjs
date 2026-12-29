@@ -57,7 +57,7 @@ export function change(m) {
   const cut = 1 - m.after / m.before;
   const words = m.noun ?? LESS[m.metric] ?? 'less';
   if (Math.abs(cut) < 0.0005) return 'No change';
-  if (cut === 1) return `None left`;
+  if (cut === 1) return m.none ?? 'None left';
   return cut > 0 ? `${pct(cut)} ${words}` : `${pct(-cut)} ${words.replace(/^(less|fewer)/, 'more')}`;
 }
 export const range = (m) => {

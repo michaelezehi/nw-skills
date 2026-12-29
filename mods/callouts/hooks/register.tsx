@@ -51,10 +51,16 @@ const WATCH_MS = 300
 let midTurn: Callout[] = []
 const keyOf = (c: Callout): string => `${c.kind}:${c.title}`
 
-/** The field's text after an edit, from the masked value the field now holds. */
+/**
+ * The key after an edit, from the masked value the field now holds: the dots before and after the
+ * new text stand for the key's own ends. Empty when dots alone went, or text landed in two places:
+ * dots do not say which characters they were, and a wrong guess would save a broken key.
+ */
 export function nextSecret(current: string, fieldValue: string): string {
-  const dots = (fieldValue.match(/•/g) ?? []).length
-  return current.slice(0, dots) + fieldValue.replace(/•/g, '')
+  if (/^•*$/.test(fieldValue)) return fieldValue.length === current.length ? current : ''
+  const [, before, typed, after] = fieldValue.match(/^(•*)([^•]+)(•*)$/) ?? []
+  if (before === undefined || typed === undefined || after === undefined) return ''
+  return current.slice(0, before.length) + typed + current.slice(Math.max(before.length, current.length - after.length))
 }
 
 /** Read the Devdeck theme, so the cards share the palette the person picked. */
@@ -151,6 +157,7 @@ async function card($: EngineInterface, ui: Table, place: Place): Promise<JSX.El
       if (!c) return
       const typedNow = nextSecret(secrets.get(keyOf(c)) ?? '', value)
       secrets.set(keyOf(c), typedNow)
+      if (value && !typedNow) $.ui.toast('Part of the key was deleted. Paste it again.')
       void update($, typedAtom, t => ({ ...t, [keyOf(c)]: typedNow.length })).catch(() => undefined)
     },
     secretSubmit: index => {

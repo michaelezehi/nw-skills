@@ -357,10 +357,34 @@ describe('secrets', () => {
     expect(upsertEnv('', 'KEY', 'a b#c')).toBe('KEY="a b#c"\n')
   })
 
-  test('the masked field keeps the real characters through typing, paste and backspace', () => {
+  test('the masked field keeps the real characters through typing and paste, wherever they land', () => {
     expect(nextSecret('', 's')).toBe('s')
     expect(nextSecret('s', '•k-12')).toBe('sk-12')
-    expect(nextSecret('sk-12', '••••')).toBe('sk-1')
+    expect(nextSecret('sk-12', '•••••')).toBe('sk-12')
+    expect(nextSecret('abcd', '••x••')).toBe('abxcd')
+    expect(nextSecret('abcd', 'x••••')).toBe('xabcd')
+    expect(nextSecret('abcd', '•x•')).toBe('axd')
+    // Two edits before the field is drawn again.
+    expect(nextSecret('abxcd', '••xy••')).toBe('abxycd')
+    expect(nextSecret('sk-12', 'sk-1')).toBe('sk-1')
+  })
+
+  test('a masked key with characters deleted starts over, since dots cannot say which went', () => {
+    expect(nextSecret('sk-12', '••••')).toBe('')
+    expect(nextSecret('axb', '•x•y')).toBe('')
+    expect(nextSecret('sk-12', '')).toBe('')
+  })
+
+  test('deleting part of a pasted key clears the field and says so', async ($, on) => {
+    const { toasts } = world(on)
+    await $.session.start({ cwd: '/repo', surface: 'terminal', isInteractive: true })
+    await $.turn.complete(turn('> [!SECRET] API_KEY in .env'))
+    const row = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+    await row.input({ key: 'secret-0', text: 'sk-new', kind: 'change' } as never)
+    await row.input({ key: 'secret-0', text: '•••••', kind: 'change' } as never)
+    const after = await $.ui.mount({ plugin: 'callouts', surface: 'terminal', component: 'AbovePrompt', props: BAND })
+    expect((await after.find({ key: 'secret-0' }))?.props.value).toBe('')
+    expect(toasts).toEqual(['Part of the key was deleted. Paste it again.'])
   })
 
   test('a pasted key goes into its .env file, is shown as dots, and never reaches the chat', async ($, on) => {

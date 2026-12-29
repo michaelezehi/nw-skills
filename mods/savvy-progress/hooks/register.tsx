@@ -360,13 +360,18 @@ async function togglePane($: EngineInterface): Promise<boolean> {
   return !isOpen
 }
 
+// Fits an open pane to what it holds now.
+async function refit($: EngineInterface): Promise<void> {
+  if ((await paneOf($))?.isPlaced) await openPane($)
+}
+
 // Opens or closes a finished card's digest, then fits the pane to it.
 async function toggleOpen($: EngineInterface, id: string): Promise<void> {
   await update($, panel, prev => {
     const ids = prev.expanded ?? []
     return { ...prev, expanded: ids.includes(id) ? ids.filter(x => x !== id) : [...ids, id].slice(-50) }
   })
-  if ((await paneOf($))?.isPlaced) await openPane($)
+  await refit($)
 }
 
 // Any work brings the panel up, once a turn, in the form the person left it: whole or the strip.
@@ -380,12 +385,6 @@ async function autoOpen($: EngineInterface): Promise<void> {
   if (hive?.value === true) return
   await update($, panel, prev => ({ ...prev, autoOpenedFor: key }))
   if (!(await paneOf($))?.isPlaced) await openPane($).catch(() => undefined)
-}
-
-// Opens or folds the list of finished calls, then fits the pane to it.
-async function toggleLog($: EngineInterface): Promise<void> {
-  await update($, panel, prev => ({ ...prev, isLogOpen: !prev.isLogOpen }))
-  if ((await paneOf($))?.isPlaced) await openPane($)
 }
 
 export const register: Register = (on, options) => {
@@ -896,7 +895,7 @@ export const register: Register = (on, options) => {
         )}
       </Box>
     )
-  })(), () => void toggleLog($).catch(() => undefined)))
+  })(), () => refit($)))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const f = await read($, flow)

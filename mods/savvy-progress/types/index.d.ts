@@ -71,6 +71,8 @@ export type SceneState = {
   isIdleOff?: boolean
   /** The quest in the activity panel is turned off. */
   isQuestOff?: boolean
+  /** It takes the panel's full width, not the small square. */
+  isQuestWide?: boolean
 }
 
 export type Panel = {

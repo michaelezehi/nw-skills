@@ -4,6 +4,7 @@ import type { Pose, Spot, Stage } from '../idle/rig'
 
 import { BLOCK_GAP, blockTop, groundOf, swell } from './lands'
 import type { ViewName } from './lands'
+import { SMALL_BUG, SMALL_COIN } from './small'
 
 const LINE = 0x2a1720
 const LENS = ['.www.', 'whccw', 'wcccw', 'wcccw', '.www.']
@@ -155,19 +156,21 @@ const BUG_INKS = { k: 0x1b1014, r: 0xe0344c, w: 0xffffff }
 export type Bug = { x: number; /** Frames since it was stomped on. */ flat: number | null }
 /** Pixels a frame, how near it comes before the crab jumps, and how long it lies there. */
 export const BUG_PACE = 1.6
-export const BUG_NEAR = 12
+export const BUG_NEAR = { big: 12, small: 9 }
 export const BUG_FLAT = 10
 
-export function drawBug(s: Stage, bug: Bug): void {
+export function drawBug(s: Stage, bug: Bug, isSmall: boolean): void {
   const g = groundOf(s.h)
-  if (bug.flat === null) return s.p.sprite(BUG[(s.tick >> 1) % 2]!, BUG_INKS, bug.x, g - 2.5)
-  if (bug.flat < 6) return s.p.sprite(FLAT, BUG_INKS, bug.x, g - 1)
+  const { walks, flat } = isSmall ? SMALL_BUG : { walks: BUG, flat: FLAT }
+  const art = walks[(s.tick >> 1) % 2]!
+  if (bug.flat === null) return s.p.sprite(art, BUG_INKS, bug.x, g - art.length / 2)
+  if (bug.flat < 6) return s.p.sprite(flat, BUG_INKS, bug.x, g - flat.length / 2)
   for (const [i, j] of [[-3, -1], [3, -1], [-1, -3], [2, -3]] as const) s.p.rect(bug.x + i * (bug.flat - 4) * 0.5, g + j * (bug.flat - 4) * 0.4, 1, 1, 0xffffff)
 }
 
 const COIN = [['.oo.', 'oyyo', 'oyyo', '.oo.'], ['.o..', '.oy.', '.oy.', '.o..']]
 
 /** A coin on its way up out of the crab's head, `age` frames old. */
-export function drawCoin(s: Stage, x: number, top: number, age: number): void {
-  s.p.sprite(COIN[(age >> 1) % 2]!, { o: 0xffb21a, y: 0xfff0a0 }, x, Math.max(2, top - 2 - age))
+export function drawCoin(s: Stage, x: number, top: number, age: number, isSmall: boolean): void {
+  s.p.sprite((isSmall ? SMALL_COIN : COIN)[(age >> 1) % 2]!, { o: 0xffb21a, y: 0xfff0a0 }, x, Math.max(2, top - 2 - age))
 }

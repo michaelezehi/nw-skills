@@ -3,12 +3,21 @@ import type { RenderPropsOf } from 'claude-code'
 
 import { VIEWS } from '../hooks/quest/lands'
 import type { ViewName } from '../hooks/quest/lands'
-import { HOLD, MINI, isSettled, newQuest, paintQuest, restingQuest, stepQuest } from '../hooks/quest/quest'
+import { planOf } from '../hooks/quest/castle'
+import { HOLD, isSettled, newQuest, paintQuest, reshape, restingQuest, stepQuest } from '../hooks/quest/quest'
 import type { Now } from '../hooks/quest/quest'
+import { SQUARE, bodyOf, wideOf } from '../hooks/quest/shape'
 import { viewFor, viewOf } from '../hooks/quest/work'
 
 const now = (over: Partial<Now> = {}): Now => ({ view: 'think', coins: 0, failed: 0, end: null, ...over })
 const words = (cells: string): Uint32Array => new Uint32Array(Uint8Array.from(atob(cells), c => c.charCodeAt(0)).buffer)
+const textOf = (cells: string): string => {
+  const w = words(cells)
+  let out = ''
+  for (let i = 0; i < w.length; i += 3) out += String.fromCodePoint(w[i]!)
+  return out
+}
+const SHAPES = [SQUARE, wideOf(44, 8), wideOf(92, 10), wideOf(120, 10)]
 const paneOf = (bodyRows: number, bodyColumns = 70): never =>
   ({ plugin: 'savvy-progress', surface: 'terminal', component: 'Pane', requestId: 'savvy-agents', props: { title: 'Agents', isFocused: false, bodyColumns, placement: 'dock', scroll: { offset: 0, bodyRows } } as unknown as RenderPropsOf['Pane'] }) as never
 
@@ -37,48 +46,79 @@ describe('quest', () => {
     expect(viewOf({ ...base, phase: { kind: 'calling', tool: 'Bash', at: 0 } })).toBeNull()
   })
 
-  test('every land and the whole finish draw in the square, inside the colours a picture may hold', () => {
-    const check = (cells: string): void => {
-      const c = words(cells)
-      expect(c.length).toBe(MINI.columns * MINI.rows * 3)
-      const pairs = new Set<number>()
-      for (let k = 0; k < c.length; k += 3) pairs.add(c[k + 1]! * 0x2000000 + c[k + 2]!)
-      expect(pairs.size).toBeLessThan(1024)
-    }
-    // As wide as it is tall on screen, where a cell is two squares high.
-    expect(MINI.columns).toBeLessThan(MINI.rows * 2.4)
-    for (const view of Object.keys(VIEWS) as ViewName[]) {
-      if (view === 'castle') continue
-      const q = newQuest(7, view)
-      for (let i = 0; i < 90; i++) {
-        stepQuest(q, now({ view, coins: Math.floor(i / 9), failed: i > 20 ? 1 : 0 }))
-        if (i % 15 === 0) check(paintQuest(q))
+  for (const shape of SHAPES) {
+    test(`every land and the whole finish draw ${shape.isWide ? `across ${shape.columns} columns` : 'in the square'}, inside the colours a picture may hold`, () => {
+      const check = (cells: string): void => {
+        const c = words(cells)
+        expect(c.length).toBe(shape.columns * (shape.h / 2) * 3)
+        const pairs = new Set<number>()
+        for (let k = 0; k < c.length; k += 3) pairs.add(c[k + 1]! * 0x2000000 + c[k + 2]!)
+        expect(pairs.size).toBeLessThan(1024)
       }
-    }
-    const q = newQuest(7, 'build')
-    let frames = 0
-    while (!isSettled(q) && frames < 400) {
-      stepQuest(q, now({ view: null, end: { isStopped: false } }))
-      if (frames++ % 9 === 0) check(paintQuest(q))
-    }
-    expect(frames).toBeLessThan(260)
+      for (const view of Object.keys(VIEWS) as ViewName[]) {
+        if (view === 'castle') continue
+        const q = newQuest(7, view)
+        for (let i = 0; i < 90; i++) {
+          stepQuest(q, now({ view, coins: Math.floor(i / 9), failed: i > 20 ? 1 : 0 }), shape)
+          if (i % 15 === 0) check(paintQuest(q, shape))
+        }
+      }
+      const q = newQuest(7, 'build')
+      let frames = 0
+      while (!isSettled(q, shape) && frames < 400) {
+        stepQuest(q, now({ view: null, end: { isStopped: false, line: '3 coins, 12s' } }), shape)
+        if (frames++ % 9 === 0) check(paintQuest(q, shape))
+      }
+      expect(frames).toBeLessThan(260)
+      // The strip says how it went; the square leaves that to the words beside it.
+      const last = textOf(paintQuest(q, shape))
+      expect(last.includes('All done') && last.includes('3 coins, 12s')).toBe(shape.isWide)
+    })
+  }
+
+  test('the square is one on screen, and its crab is at most half as wide and half as high as its castle', () => {
+    expect(SQUARE.columns).toBe(SQUARE.h)
+    const [body, castle] = [bodyOf(SQUARE), planOf(SQUARE)]
+    expect(body.half * 2 + 1).toBeLessThan(castle.size / 2 + 1)
+    expect(body.tall).toBeLessThan(castle.tall.keep / 2)
+    expect(castle.size).toBeLessThan(SQUARE.columns)
   })
 
   test('home, the crab comes out of the castle and is never still for long, asleep or awake', () => {
-    for (const isStopped of [false, true]) {
-      const q = restingQuest(7, isStopped)
-      expect(isSettled(q)).toBe(true)
-      const shut = paintQuest(q)
-      const seen = new Set<string>()
-      for (let i = 0; i < 400; i++) {
-        stepQuest(q, now({ view: null, end: { isStopped } }))
-        if (i === 20) expect(paintQuest(q)).not.toBe(shut)
-        if (i >= 20 && i < 80) seen.add(paintQuest(q))
-        if (i === 320) seen.clear()
-        if (i > 320) seen.add(paintQuest(q))
+    for (const shape of [SQUARE, wideOf(92, 10)]) {
+      for (const isStopped of [false, true]) {
+        const q = restingQuest(7, { isStopped }, shape)
+        expect(isSettled(q, shape)).toBe(true)
+        const shut = paintQuest(q, shape)
+        const seen = new Set<string>()
+        for (let i = 0; i < 400; i++) {
+          stepQuest(q, now({ view: null, end: { isStopped } }), shape)
+          if (i === 20) expect(paintQuest(q, shape)).not.toBe(shut)
+          if (i >= 20 && i < 80) seen.add(paintQuest(q, shape))
+          if (i === 360) seen.clear()
+          if (i > 360) seen.add(paintQuest(q, shape))
+        }
+        expect(seen.size).toBeGreaterThan(8)
+        expect(isSettled(q, shape)).toBe(true)
       }
-      expect(seen.size).toBeGreaterThan(8)
-      expect(isSettled(q)).toBe(true)
+    }
+  })
+
+  test('in another shape a waiting crab goes on waiting, and one on its way still gets home', () => {
+    const wide = wideOf(92, 10)
+    const end = { isStopped: false, line: '' }
+    for (const [was, to] of [[SQUARE, wide], [wide, SQUARE]] as const) {
+      const q = restingQuest(7, end, was)
+      for (let i = 0; i < 50; i++) stepQuest(q, now({ view: null, end }), was)
+      reshape(q, was, to)
+      expect(isSettled(q, to)).toBe(true)
+
+      const late = newQuest(7, 'build')
+      for (let i = 0; i < 40; i++) stepQuest(late, now({ view: null, end }), was)
+      reshape(late, was, to)
+      expect(isSettled(late, to)).toBe(false)
+      for (let i = 0; i < 220; i++) stepQuest(late, now({ view: null, end }), to)
+      expect([late.view, isSettled(late, to)]).toEqual(['castle', true])
     }
   })
 
@@ -144,7 +184,7 @@ describe('quest', () => {
     await $.tool.call({ tool: 'Bash', command: 'npx vitest run', description: 'Run the tests' } as never)
     await clock.advance(3_000)
     const square = await panel.find({ key: 'quest' })
-    expect(square?.props).toMatchObject({ columns: MINI.columns, rows: MINI.rows })
+    expect(square?.props).toMatchObject({ columns: SQUARE.columns, rows: SQUARE.h / 2 })
     expect(await panel.find({ key: 'now-words' })).toBeDefined()
     expect(blits).toBeGreaterThan(10)
 
@@ -180,11 +220,64 @@ describe('quest', () => {
     on('tool.call', () => ({ result: 'ok' }) as never)
     await $.tool.call({ tool: 'Bash', command: 'ls' } as never)
     await clock.settle()
-    for (const [pane, has] of [[paneOf(12), false], [paneOf(50, 48), false], [paneOf(20, 60), true]] as const) {
+    for (const [pane, has] of [[paneOf(9), false], [paneOf(50, 44), false], [paneOf(20, 60), true]] as const) {
       const panel = await $.ui.mount(pane)
       expect(await panel.find({ key: 'now-main' })).toBeDefined()
       expect((await panel.find({ key: 'quest' })) !== undefined).toBe(has)
       await panel.unmount()
+    }
+  })
+
+  test('one button takes it to the full width and back, the choice is kept, and a pane with no room for it offers none', async ($, on) => {
+    const clock = mock.clock(on, { now: 1_000 })
+    const kept = new Map<string, unknown>()
+    on('store.get', ($, e) => ({ value: kept.get(e.key) }) as never)
+    on('store.set', ($, e) => {
+      kept.set(e.key, e.value)
+      return { value: undefined }
+    })
+    on('session.cwd', () => ({ value: '/work' }))
+    on('ui.panes', () => ({ value: [{ id: 'savvy-agents', isPlaced: true }] }) as never)
+    const rows: number[] = []
+    on('ui.open', ($, e) => {
+      rows.push((e as unknown as { rows: number }).rows)
+      return { value: { isPlaced: true } }
+    })
+    const sizes = new Set<string>()
+    on('ui.blit', ($, e) => {
+      const { key, columns, rows: high } = e as unknown as { key: string; columns: number; rows: number }
+      if (key === 'quest') sizes.add(`${columns}x${high}`)
+      return { value: {} } as never
+    })
+    on('tool.call', () => ({ result: 'ok' }) as never)
+    await $.tool.call({ tool: 'Bash', command: 'ls' } as never)
+    const panel = await $.ui.mount(paneOf(50, 80))
+    const shown = async (): Promise<unknown[]> => {
+      const { columns, rows: high } = (await panel.find({ key: 'quest' }))!.props as { columns: number; rows: number }
+      return [columns, high]
+    }
+    expect(await shown()).toEqual([16, 8])
+    await panel.press({ key: 'quest-size' } as never)
+    await clock.advance(1_000)
+    expect(await shown()).toEqual([76, 10])
+    expect(kept.get('questWide')).toBe(true)
+    const wide = rows.at(-1)!
+    await panel.press({ key: 'quest-size' } as never)
+    await clock.advance(1_000)
+    expect(await shown()).toEqual([16, 8])
+    expect(wide - rows.at(-1)!).toBe(11)
+    expect([...sizes].sort()).toEqual(['16x8', '76x10'])
+
+    // Chosen wide, a pane without the room for it still has the square.
+    await $.command.run({ command: 'quest', args: 'wide' } as never)
+    await clock.settle()
+    expect(await shown()).toEqual([76, 10])
+    await panel.unmount()
+    for (const pane of [paneOf(17, 80), paneOf(50, 46)]) {
+      const small = await $.ui.mount(pane)
+      expect((await small.find({ key: 'quest' }))?.props).toMatchObject({ columns: 16 })
+      expect(await small.find({ key: 'quest-size' })).toBeUndefined()
+      await small.unmount()
     }
   })
 })

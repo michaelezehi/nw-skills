@@ -7,7 +7,8 @@ import { isFinished } from './digest'
 import { filesRows } from './files'
 import { SHOW_ROWS, fitsShow, isShowWanted } from './idle'
 import { isMainBusy, mainNow } from './now'
-import { isQuestShown } from './quest'
+import { fitsWide, questRows, questShape } from './quest'
+import type { Shape } from './quest/shape'
 import { isScenePlayed, sceneRows } from './scene'
 import { live, plannedOf } from './steps'
 import { digestRows } from './summary'
@@ -22,9 +23,8 @@ const panel = atom({ plugin: 'savvy-progress', key: 'panel' } as const, { isComp
 
 /** Before Claude has done anything: one line and the air round it. */
 const HEAD_ROWS = 3
-/** What the reader shows of its item, and what more it shows beside the quest's square. */
+/** What the reader shows of its item. */
 export const TEXT_ROWS = 2
-export const QUEST_TEXT_ROWS = 4
 /** The activity panel folded, always this tall: air, the frame 2, the head 2, the item's row, its
  * text, the moving line, what runs beside it, and the fold. */
 const PANEL_ROWS = 9 + TEXT_ROWS
@@ -47,8 +47,10 @@ export type Room = {
   /** The list keeps its full height, so a scene under it is not resized by every call. */
   isFixed: boolean
   scene: number
-  /** The quest's square stands at the left of the activity panel. */
-  isQuest: boolean
+  /** The quest in the activity panel: its small square, the strip across, or none. */
+  quest: Shape | null
+  /** The strip would fit, so there is a choice to offer. */
+  hasWide: boolean
   /** Nobody works and there is room: the picture is the idle show. */
   isShow: boolean
   /** The picture has the crab in it, so the empty pane's own small one steps aside. */
@@ -78,7 +80,7 @@ async function crewOf($: EngineInterface): Promise<Crew> {
 /** The rows to ask for when the pane opens: every card whole and the activity panel, its list too when open. */
 export async function rowsNeeded($: EngineInterface): Promise<number> {
   const { isAlone, rows, isLogOpen } = await crewOf($)
-  return (isAlone ? 0 : rows) + PANEL_ROWS + QUEST_TEXT_ROWS - TEXT_ROWS + (isLogOpen ? 6 * ENTRY_ROWS : 0)
+  return (isAlone ? 0 : rows) + PANEL_ROWS + (await questRows($)) + (isLogOpen ? 6 * ENTRY_ROWS : 0)
 }
 
 export async function roomOf($: EngineInterface, props: { bodyColumns: number; scroll: { bodyRows: number } }, isTerminal: boolean): Promise<Room> {
@@ -91,14 +93,13 @@ export async function roomOf($: EngineInterface, props: { bodyColumns: number; s
   const isIdle = isTerminal && (await isShowWanted($))
   const isBare = isEmpty && (isIdle || (await isScenePlayed($))) && fitsShow(props.bodyColumns, free)
   const spare = free - (crew.isAlone ? (isListed || isBare ? 0 : crew.rows + EMPTY_ROWS) : crew.rows)
-  const taller = QUEST_TEXT_ROWS - TEXT_ROWS
-  const isQuest = isListed && isTerminal && spare >= taller && (await isQuestShown($, props.bodyColumns - 4))
-  const under = spare - (isQuest ? taller : 0)
   const wanted = isIdle ? SHOW_ROWS : await sceneRows($)
   const isLogOpen = isListed && crew.isLogOpen
+  const quest = isListed && isTerminal ? await questShape($, props.bodyColumns - 4, spare, wanted + (isLogOpen ? LEAST_ENTRIES * ENTRY_ROWS : 0)) : null
+  const under = spare - (quest?.isWide ? quest.h / 2 + 1 : 0)
   const isFixed = isLogOpen && wanted > ENTRY_ROWS
   const most = (crew.isAlone ? MOST_ENTRIES : MOST_UNDER_AGENTS) / (isFixed ? 2 : 1)
   const entries = isLogOpen ? Math.max(LEAST_ENTRIES, Math.min(most, Math.floor((under - wanted) / ENTRY_ROWS))) : 0
   const scene = under - entries * ENTRY_ROWS
-  return { columns: props.bodyColumns, isAlone: crew.isAlone, isLogOpen, entries, isFixed, scene, isQuest, isShow: isIdle && fitsShow(props.bodyColumns, scene), isBare }
+  return { columns: props.bodyColumns, isAlone: crew.isAlone, isLogOpen, entries, isFixed, scene, quest, hasWide: quest !== null && fitsWide(props.bodyColumns - 4, spare), isShow: isIdle && fitsShow(props.bodyColumns, scene), isBare }
 }

@@ -85,8 +85,8 @@ describe('terminal', () => {
 
     // The plan alone opens nothing; the first agent does, once: a title, header 3 and a gap, an
     // agent of 7 with its rule, the queued heading 2 and a row for each of 3, then the activity
-    // panel's 13 with the quest's square in it, folded.
-    expect(opens.map(o => o.rows)).toEqual([30])
+    // panel's 11, the quest's square in it, folded.
+    expect(opens.map(o => o.rows)).toEqual([28])
     const row = await $.ui.mount({ plugin: 'savvy-progress', surface: 'terminal', component: 'AbovePrompt', props: band })
     expect(await row.find({ key: 'band-a-Build the landing page' })).toBeDefined()
     expect(await row.find({ key: 'band-a-Design the launch graphics' })).toBeDefined()

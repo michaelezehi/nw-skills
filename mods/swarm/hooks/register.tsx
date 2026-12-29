@@ -111,8 +111,9 @@ async function shown($: EngineInterface): Promise<readonly SwarmEvent[]> {
 
 /** Open the hive beside the chat, live. */
 async function openBeside($: EngineInterface): Promise<boolean> {
-  await update($, isOpenAtom, () => true)
   const placed = await $.ui.open({ id: PANE, title: 'Hive', rows: 40, columns: 72 })
+  // Open but waiting undrawn in a narrow window, it leaves the agents to the panel that does show.
+  await update($, isOpenAtom, () => placed.isPlaced)
   await wake($)
   return placed.isPlaced
 }
@@ -186,7 +187,7 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     stop()
-    const isOpen = await $.ui.panes().then(list => list.some(p => p.id === PANE), () => false)
+    const isOpen = await $.ui.panes().then(list => list.some(p => p.id === PANE && p.isPlaced), () => false)
     await update($, isOpenAtom, () => isOpen)
     await $.command
       .register({ name: 'swarm', description: 'Watch your agents as a hive, or give a task to split across several', argumentHint: '[task | side | demo | clear]' })

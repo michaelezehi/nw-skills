@@ -13,12 +13,14 @@ import { keepFilesShut, noteFiles } from './files'
 import { isMainBusy, mainCallDone, mainCallStart, mainHead, mainTurnAt, mainTurnDone, registerNow, watched } from './now'
 import { BAR_PAD, board, isFoldedAt, norm, rowsOf } from './board'
 import { registerShow, startShow } from './idle'
+import { registerQuest, startQuest } from './quest'
 import { paneUnder } from './pane'
 import { rowsNeeded } from './room'
 import { isSilent, isStale, live, plannedOf, staleOf } from './steps'
 import { PANEL_COLUMNS, STRIP_COLUMNS, STRIP_ROWS, strip } from './strip'
 import { terminalPane } from './terminal'
 import type { Look } from './terminal'
+import { registerWeek, startWeek } from './week'
 import { registerScene, sceneCall, sceneTrouble, startScene } from './scene'
 
 const flow = atom({ plugin: 'savvy-progress', key: 'flow' } as const, null)
@@ -457,6 +459,8 @@ export const register: Register = (on, options) => {
 
     await startScene($)
     await startShow($)
+    await startQuest($)
+    await startWeek($)
 
     // Ticks the running agents' clocks and every animation; no timer when nothing moves.
     motion?.stop()
@@ -474,6 +478,8 @@ export const register: Register = (on, options) => {
   })
   registerNow(on)
   registerShow(on)
+  registerQuest(on)
+  registerWeek(on)
   registerScene(on)
 
   on('ui.message', { element: BAR_PAD }, async ($, e, next) => {
@@ -653,7 +659,7 @@ export const register: Register = (on, options) => {
       kick()
     } else {
       await dropStale($)
-      await mainTurnDone($)
+      await mainTurnDone($, e.reason !== undefined && e.reason !== 'answer')
     }
     return result
   })

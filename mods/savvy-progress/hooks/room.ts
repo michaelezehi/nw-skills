@@ -7,6 +7,7 @@ import { isFinished } from './digest'
 import { filesRows } from './files'
 import { SHOW_ROWS, fitsShow, isShowWanted } from './idle'
 import { isMainBusy, mainNow } from './now'
+import { questRows } from './quest'
 import { isScenePlayed, sceneRows } from './scene'
 import { live, plannedOf } from './steps'
 import { digestRows } from './summary'
@@ -45,6 +46,8 @@ export type Room = {
   /** The list keeps its full height, so a scene under it is not resized by every call. */
   isFixed: boolean
   scene: number
+  /** Rows of the quest in the activity panel, or none. */
+  quest: number
   /** Nobody works and there is room: the picture is the idle show. */
   isShow: boolean
   /** The picture has the crab in it, so the empty pane's own small one steps aside. */
@@ -86,12 +89,14 @@ export async function roomOf($: EngineInterface, props: { bodyColumns: number; s
   const isEmpty = crew.isAlone && !isListed
   const isIdle = isTerminal && (await isShowWanted($))
   const isBare = isEmpty && (isIdle || (await isScenePlayed($))) && fitsShow(props.bodyColumns, free)
-  const left = free - (crew.isAlone ? (isListed || isBare ? 0 : crew.rows + EMPTY_ROWS) : crew.rows)
+  const under = free - (crew.isAlone ? (isListed || isBare ? 0 : crew.rows + EMPTY_ROWS) : crew.rows)
   const wanted = isIdle ? SHOW_ROWS : await sceneRows($)
   const isLogOpen = isListed && crew.isLogOpen
+  const quest = isListed && isTerminal ? await questRows($, props.bodyColumns, under, wanted + (isLogOpen ? LEAST_ENTRIES * ENTRY_ROWS : 0), m.isBusy) : 0
+  const left = under - (quest > 0 ? quest + 1 : 0)
   const isFixed = isLogOpen && wanted > ENTRY_ROWS
   const most = (crew.isAlone ? MOST_ENTRIES : MOST_UNDER_AGENTS) / (isFixed ? 2 : 1)
   const entries = isLogOpen ? Math.max(LEAST_ENTRIES, Math.min(most, Math.floor((left - wanted) / ENTRY_ROWS))) : 0
   const scene = left - entries * ENTRY_ROWS
-  return { columns: props.bodyColumns, isAlone: crew.isAlone, isLogOpen, entries, isFixed, scene, isShow: isIdle && fitsShow(props.bodyColumns, scene), isBare }
+  return { columns: props.bodyColumns, isAlone: crew.isAlone, isLogOpen, entries, isFixed, scene, quest, isShow: isIdle && fitsShow(props.bodyColumns, scene), isBare }
 }

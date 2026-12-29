@@ -3,8 +3,9 @@
 import { Pixels, noise } from '../scene/pixels'
 import type { Word } from '../scene/pixels'
 
-import { ACTS, NAP } from './acts'
+import { ACTS, BOARD, NAP } from './acts'
 import type { Act } from './acts'
+import { hasBoard } from './board'
 import { brush, canvasOf, trim } from './edge'
 import { drawGuest } from './guests'
 import { PLACES, isNightAt } from './places'
@@ -24,6 +25,8 @@ export type Show = Turn & {
   wipe: number
   /** Acts still to come before any comes round again. */
   bag: string[]
+  /** Acts so far, which tells when the board is due. */
+  turns: number
 }
 
 export const WIPE = 12
@@ -51,19 +54,22 @@ function turn(act: Act, seed: number): Turn {
   return { act, seed: at, place: pick(act.places, at * 3 + 1) }
 }
 
-const named = (name: string): Act => ACTS.find(a => a.name === name) ?? ACTS[0]!
+const named = (name: string): Act => [...ACTS, BOARD, NAP].find(a => a.name === name) ?? ACTS[0]!
 
 export function newShow(seed: number, name?: string): Show {
   const [first, ...bag] = shuffled(seed)
-  const act = name === NAP.name ? NAP : named(name ?? first!)
-  return { ...turn(act, seed), t: 0, tick: 0, rest: 0, from: null, wipe: WIPE, bag: bag.filter(n => n !== act.name) }
+  const act = named(name ?? first!)
+  return { ...turn(act, seed), t: 0, tick: 0, rest: 0, from: null, wipe: WIPE, bag: bag.filter(n => n !== act.name), turns: 0 }
 }
 
 /** On to another act: the named one, or the next out of the bag. */
 export function cutTo(show: Show, seed: number, name?: string): void {
   const from = { act: show.act, seed: show.seed, place: show.place, t: show.t }
-  if (!name && show.bag.length === 0) show.bag = shuffled(seed, show.act.name)
-  const act = name === NAP.name ? NAP : named(name ?? show.bag.shift()!)
+  show.turns++
+  // The board is the second thing up, and every third after that.
+  const isBoard = !name && hasBoard() && show.turns % 3 === 1 && show.act !== BOARD
+  if (!name && !isBoard && show.bag.length === 0) show.bag = shuffled(seed, show.act.name)
+  const act = isBoard ? BOARD : named(name ?? show.bag.shift()!)
   show.bag = show.bag.filter(n => n !== act.name)
   Object.assign(show, turn(act, seed), { t: 0, rest: 0, from, wipe: WIPE })
 }
@@ -99,21 +105,21 @@ export function lineAt(show: Show): { text: string; since: number } | null {
 }
 
 /** One act's frame, cut to its own ragged canvas, and what is written on top of it. */
-function draw(w: number, h: number, on: Turn & { t: number }, tick: number): { s: Stage; head: Spot; plates: Plate[] } {
+function draw(w: number, h: number, on: Turn & { t: number }, tick: number): { s: Stage; head: Spot; plates: Plate[]; words: Word[] } {
   const p = new Pixels(w, h)
   const place = PLACES[on.place]
   const s: Stage = { p, w, h, u: unitFor(w, h), ground: Math.round(h * place.ground), place: on.place, t: on.t, tick, frames: on.act.frames, seed: on.seed }
   place.paint(p, on.act.far?.(s) ?? 0, tick, on.seed)
   if (!on.act.far) drawGuest(s)
-  const { head, plates = [] } = on.act.draw(s)
+  const { head, plates = [], words = [] } = on.act.draw(s)
   trim(p, canvasOf(w, h, s.u, on.seed))
-  return { s, head, plates }
+  return { s, head, plates, words }
 }
 
 const isUnder = (a: Word, over: readonly Word[]): boolean => over.some(b => Math.abs(a.y - b.y) <= 2 && a.x <= b.x + b.text.length + 2 && b.x <= a.x + a.text.length + 2)
 
 export function paintShow(show: Show, w: number, h: number, isPlain = false): string {
-  const { s, head, plates } = draw(w, h, show, show.tick)
+  const { s, head, plates, words: written } = draw(w, h, show, show.tick)
   if (show.wipe > 0) {
     // Nothing is said while the brush is at work.
     brush(s.p, show.from && draw(w, h, show.from, show.tick).s.p, show.wipe / WIPE, s.u, show.seed)
@@ -122,5 +128,5 @@ export function paintShow(show: Show, w: number, h: number, isPlain = false): st
   const scores = plates.map(of => plate(s, of))
   const said = lineAt(show)
   const words = said ? bubble(s, head, said.text, 1 + Math.floor(said.since * 1.6)) : []
-  return s.p.cells([...scores.filter(score => !isUnder(score, words)), ...words], isPlain)
+  return s.p.cells([...scores.filter(score => !isUnder(score, words)), ...written, ...words], isPlain)
 }

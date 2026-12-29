@@ -169,9 +169,9 @@ export async function mainTurnAt($: EngineInterface): Promise<number> {
   return (await read($, main)).turnAt
 }
 
-export async function mainTurnDone($: EngineInterface): Promise<void> {
+export async function mainTurnDone($: EngineInterface, isStopped = false): Promise<void> {
   const at = await $.clock.now()
-  await update($, main, p => ({ ...p, isBusy: false, active: [], phase: undefined, lastTurnMs: p.turnAt ? at - p.turnAt : 0 }))
+  await update($, main, p => ({ ...p, isBusy: false, isStopped, active: [], phase: undefined, lastTurnMs: p.turnAt ? at - p.turnAt : 0 }))
 }
 
 export const registerNow = (on: Parameters<Register>[0]): void => {

@@ -6,6 +6,7 @@ import { rgbOf } from './cells'
 import { frameOf } from './motion'
 import { fmtAgo, mainNow } from './now'
 import { LINE, wakeLine } from './pulse'
+import { questPicture } from './quest'
 import { ENTRY_ROWS, TEXT_ROWS } from './room'
 import type { Room } from './room'
 import { wrap } from './summary'
@@ -30,6 +31,8 @@ const MUTED = '#8a8a8a'
 const FRAME = '#4e4e4e'
 const TOOL_COLUMNS = 12
 const MOST_TICKS = 40
+/** A wider quest would only be more sky. */
+const MOST_QUEST = 120
 
 const phaseText = (p: MainPhase): string =>
   p.kind === 'asking' ? 'Waiting for a response' : p.kind === 'thinking' ? 'Thinking' : p.kind === 'writing' ? 'Writing the reply' : `Preparing a ${p.tool} call`
@@ -220,6 +223,7 @@ export async function activityUnder(
         {...(isTerminal ? { width: room.columns, borderStyle: 'round', borderColor: isNow ? LOOK[item!.kind].color : FRAME, paddingLeft: 1, paddingRight: 1 } : {})}
       >
         {row(ui, 'now-head', state, <Text color={m.isBusy ? LOOK.live.color : MUTED}>{clock}</Text>)}
+        {isTerminal && room.quest > 0 && <Box marginTop={1}>{questPicture($, e.requestId, m, at, Math.min(MOST_QUEST, width), room.quest, Raster)}</Box>}
         {reader(ui, item, others, m.isBusy, width, line)}
         {calls > 0 ? row(ui, 'now-done', fold, ticks) : <Text color={MUTED}>Nothing finished yet</Text>}
         {room.isLogOpen && (

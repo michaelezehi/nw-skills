@@ -69,6 +69,8 @@ export type SceneState = {
   /** Moves when an act is asked for, so the pane draws again. */
   tick?: number
   isIdleOff?: boolean
+  /** The quest in the activity panel is turned off. */
+  isQuestOff?: boolean
 }
 
 export type Panel = {
@@ -136,6 +138,8 @@ export type MainThread = {
   /** This turn's finished calls and how many of them failed; the log keeps only the newest. */
   calls?: number
   failed?: number
+  /** The last turn was cut short, not answered. */
+  isStopped?: boolean
   tick: number
 }
 

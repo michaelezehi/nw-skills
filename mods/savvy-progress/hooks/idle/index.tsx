@@ -10,7 +10,9 @@ import { isMainBusy, mainNow } from '../now'
 import { KEY, LEAST_COLUMNS, MOST_COLUMNS, MOST_ROWS, PAD, isPlainTerminal, keepWorld, pauseScene, pictureUnder } from '../scene'
 import { isInput } from '../scene/play'
 import { live } from '../steps'
-import { ACTS, NAP } from './acts'
+import { freshWeek, weekNow } from '../week'
+import { ACTS, BOARD, NAP } from './acts'
+import { hasBoard, setBoard, sheetOf } from './board'
 import { FRAME_MS, REST_MS, cutTo, isOver, isResting, newShow, paintShow, stepShow } from './show'
 import type { Show } from './show'
 
@@ -23,7 +25,9 @@ const LEAST_ROWS = 10
 export const SHOW_ROWS = LEAST_ROWS + 2
 /** The frame held for somebody who asked for less motion. */
 const STILL_FRAME = 60
-const NAMES = ACTS.map(a => a.name).join(' | ')
+const NAMES = [...ACTS, BOARD].map(a => a.name).join(' | ')
+/** How often a session looks whether the week has to be read anew. */
+const WEEK_LOOK_MS = 30 * 60_000
 
 let show: Show | null = null
 let cells = ''
@@ -34,6 +38,7 @@ let spell = -1
 let wokeAt = 0
 let isAway = false
 let isStill = false
+let lookedAt = -Infinity
 
 function halt(): void {
   timer?.cancel()
@@ -82,6 +87,14 @@ function wake($: EngineInterface, requestId: string): void {
   if (timer === null && show && !isStill && !isAsleep() && !(isAway && isResting(show))) arm($, requestId)
 }
 
+/** Puts the week on the board, read anew in the background once it is a day old. */
+function fillBoard($: EngineInterface, at: number): void {
+  setBoard(weekNow())
+  if (at - lookedAt < WEEK_LOOK_MS) return
+  lookedAt = at
+  void freshWeek($).then(setBoard).catch(() => undefined)
+}
+
 /** Cuts to an act and draws it at once. */
 async function goTo($: EngineInterface, name?: string): Promise<void> {
   const at = await $.clock.now()
@@ -120,8 +133,9 @@ export const registerShow = (on: Parameters<Register>[0]): void => {
 
   on('command.run', { command: 'idle' }, async ($, e) => {
     const said = String(e.args ?? '').trim().toLowerCase()
-    const isAct = said === NAP.name || ACTS.some(a => a.name === said)
+    const isAct = [...ACTS, BOARD, NAP].some(a => a.name === said)
     if (said !== 'on' && said !== 'off' && said !== 'next' && !isAct) return { text: `Choose with /idle on | off | next | ${NAMES} | ${NAP.name}.` }
+    if (said === BOARD.name && !hasBoard()) return { text: 'The board has nothing on it yet. /week reads the past seven days and fills it.' }
     await setOff($, said === 'off')
     if (said === 'off') return { text: 'The idle show is off.' }
     if (said !== 'on') await goTo($, isAct ? said : undefined)
@@ -154,6 +168,7 @@ export async function showUnder($: EngineInterface, e: Site, room: { columns: nu
   const w = Math.min(MOST_COLUMNS, room.columns)
   const { turnAt } = await mainNow($)
   const at = await $.clock.now()
+  fillBoard($, at)
   if (!show || spell !== turnAt) {
     // Work was done since: the show opens on something new, painted on the bare pane.
     if (show) cutTo(show, at)
@@ -173,9 +188,12 @@ export async function showUnder($: EngineInterface, e: Site, room: { columns: nu
   if (e.requestId) wake($, e.requestId)
 
   const { Button } = $.ui.resolve(e) as unknown as { Button: Press }
+  const sheet = show.act === BOARD ? sheetOf(show.seed) : null
+  const idea = sheet?.idea
   return pictureUnder($, e, { w, rows, cells }, body, {
-    words: [show.act.title, 'click to play'],
+    words: [sheet && !idea ? 'The week so far' : show.act.title, 'click to play'],
     buttons: [
+      !!idea && <Button key="idle-try" label="try it" plain onPress={() => void $.prompt.fill({ text: `Have a look at ${idea}. What would it take?`, mode: 'insert' })} />,
       <Button key="idle-next" label="next" plain onPress={() => void goTo($)} />,
       <Button key="idle-shut" label="✕ close" plain onPress={() => void setOff($, true)} />,
     ],

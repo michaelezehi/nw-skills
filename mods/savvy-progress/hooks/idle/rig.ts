@@ -111,6 +111,7 @@ const HATS = {
   beret: { art: ['....v...', '.vvvvvvv', 'vvvvvvv.'], inks: { v: 0x7a4fd0 }, sink: 0 },
   beanie: { art: ['...ww...', '..gggg..', '.gggggg.', '.wwwwww.'], inks: { g: 0x2fa37c, w: 0xf3f6ff }, sink: 0 },
   shades: { art: ['kkkkkkkk', '.kk..kk.'], inks: { k: 0x14101f }, sink: 2 },
+  helmet: { art: ['..yyyy..', '.yyyyyy.', 'YYYYYYYY'], inks: { y: 0xffc93d, Y: 0xe09a1f }, sink: 0 },
   night: { art: ['w........', '.bbb.....', '..bbbbb..', '.wwwwwww.'], inks: { b: 0x6f8df0, w: 0xf3f6ff }, sink: 0 },
 } as const satisfies Record<string, { art: readonly string[]; inks: Inks; sink: number }>
 
@@ -219,7 +220,7 @@ export function bounce(t: number, high: number, fall = 5): number {
 
 const PAPER = 0xfffaf0
 
-function rowsOfText(text: string, most: number): string[] {
+export function rowsOfText(text: string, most: number): string[] {
   const rows = ['']
   for (const word of text.split(' ')) {
     const last = rows.at(-1)!

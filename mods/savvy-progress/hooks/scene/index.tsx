@@ -10,7 +10,7 @@ import { isMainBusy } from '../now'
 import { LANDS } from './lands'
 import { HOLD, isCalm, moveTo, newWorld, paint, step } from './world'
 import type { World } from './world'
-import { isInput, play } from './play'
+import { isInput, isPress, play } from './play'
 import type { PadInput } from './play'
 import { canRestart, drawGame, newGame, stepGame } from './game'
 import type { Game } from './game'
@@ -18,15 +18,18 @@ import type { Game } from './game'
 const scene = atom({ plugin: 'savvy-progress', key: 'scene' } as const, { pick: 'auto', land: 'space', score: 0, isShut: false } as SceneState)
 const agents = atom({ plugin: 'savvy-progress', key: 'agents' } as const, [] as AgentRun[])
 
-const KEY = 'scene'
-const PAD = 'scene-pad'
+/** The one picture in the pane, and the layer that hears clicks on it. The idle show uses both. */
+export const KEY = 'scene'
+export const PAD = 'scene-pad'
 const FRAME_MS = 110
 /** Frames between looks at whether anybody still works. */
 const LOOK_EVERY = 5
 /** How long one place is kept before the work may change it. */
 const STAY_MS = 40_000
 const LEAST_ROWS = 9
-const MOST_ROWS = 30
+export const MOST_ROWS = 30
+export const LEAST_COLUMNS = 36
+export const MOST_COLUMNS = 200
 const TITLES: Record<LandName, string> = { space: 'Space', reef: 'Reef', meadow: 'Meadow', city: 'City' }
 const NAMES = Object.keys(TITLES).join(' | ')
 
@@ -55,6 +58,18 @@ export function landFor(tool: string): LandName {
 function stop(): void {
   timer?.cancel()
   timer = null
+}
+
+/** The idle show has the picture now. */
+export const pauseScene = stop
+
+export const isPlainTerminal = (): boolean => isPlain
+
+/** The world at this size, so a click on the idle show can start a game in it. */
+export function keepWorld(w: number, rows: number, land: LandName): World {
+  if (!world) world = newWorld(w, rows * 2, land)
+  else if (world.w !== w || world.h !== rows * 2) Object.assign(world, { w, h: rows * 2 })
+  return world
 }
 
 const picture = (w: World): string => paint(w, isPlain, game ? p => drawGame(p, w, game!) : undefined)
@@ -124,6 +139,10 @@ export function sceneTrouble(): void {
 export const registerScene = (on: Parameters<Register>[0]): void => {
   on('ui.message', { element: PAD }, async ($, e, next) => {
     if (!world || !isInput(e.data)) return next(e)
+    if (!isPress(e.data, heard)) {
+      heard = e.data
+      return next(e)
+    }
     const wasPlayed = world.playing > 0
     const fires = play(world, e.data, heard, game?.over != null)
     if (!game || (fires > 0 && canRestart(game))) {
@@ -167,8 +186,12 @@ export async function startScene($: EngineInterface): Promise<void> {
 }
 
 async function shut($: EngineInterface, isShut: boolean): Promise<void> {
-  if (isShut) stop()
-  await update($, scene, s => ({ ...s, isShut }))
+  if (isShut) {
+    stop()
+    if (world) world.playing = 0
+    game = null
+  }
+  await update($, scene, s => ({ ...s, isShut, isPlayed: isShut ? false : s.isPlayed }))
   await $.store.set('sceneShut', isShut)
 }
 
@@ -188,10 +211,14 @@ type Ui = {
   Raster: (p: Record<string, unknown>) => JSX.Element
 }
 
+export async function isScenePlayed($: EngineInterface): Promise<boolean> {
+  return (await read($, scene)).isPlayed === true
+}
+
 /** The rows the scene needs at the least: a picture, its one line when shut, or none when off. */
 export async function sceneRows($: EngineInterface): Promise<number> {
   const s = await read($, scene)
-  return s.pick === 'off' ? 0 : s.isShut ? 2 : LEAST_ROWS + 2
+  return s.isPlayed ? LEAST_ROWS + 2 : s.pick === 'off' ? 0 : s.isShut ? 2 : LEAST_ROWS + 2
 }
 
 /** The pane's body with the picture in the rows under it, when there are enough of them. */
@@ -200,51 +227,73 @@ export async function sceneUnder(
   e: Parameters<EngineInterface['ui']['resolve']>[0] & { requestId?: string },
   room: { columns: number; rows: number },
   body: JSX.Element,
+  /** A button for its line, when something else can be opened from here. */
+  more: JSX.Element | false = false,
 ): Promise<JSX.Element> {
   const s = await read($, scene)
   // One row of air above, one for the line of words.
   const rows = Math.min(MOST_ROWS, room.rows - 2)
-  if (e.surface !== 'terminal' || s.pick === 'off' || rows < LEAST_ROWS || room.columns < 36 || !e.requestId) return body
+  if (e.surface !== 'terminal' || (s.pick === 'off' && !s.isPlayed) || rows < LEAST_ROWS || room.columns < LEAST_COLUMNS || !e.requestId) return body
 
-  const { Box, Text, Raster, Button } = $.ui.resolve(e) as unknown as Ui
-  const { Client } = $.ui.resolve(e as { surface: 'terminal'; component: 'Pane' } & typeof e)
-  if (s.isShut) {
+  const { Box, Button } = $.ui.resolve(e) as unknown as Ui
+  // A game started from the idle show plays on though the scene is shut.
+  if (s.isShut && !s.isPlayed) {
     return (
       <Box flexDirection="column">
         {body}
-        <Box key="scene-shut" marginTop={1}>
+        <Box key="scene-shut" flexDirection="row" gap={2} marginTop={1}>
           <Button key="scene-open" label="▸ Scene" plain dimColor onPress={() => void shut($, false)} />
+          {more}
         </Box>
       </Box>
     )
   }
 
-  const w = Math.min(200, room.columns)
-  if (!world) world = newWorld(w, rows * 2, s.land)
-  const isResized = world.w !== w || world.h !== rows * 2
-  if (isResized) Object.assign(world, { w, h: rows * 2 })
-  if (world.land !== s.land) moveTo(world, s.land)
-  if (isResized || cells === '' || timer === null) cells = picture(world)
+  const w = Math.min(MOST_COLUMNS, room.columns)
+  const isResized = world?.w !== w || world.h !== rows * 2
+  const here = keepWorld(w, rows, s.land)
+  if (here.land !== s.land) moveTo(here, s.land)
+  if (isResized || cells === '' || timer === null) cells = picture(here)
   void wake($, e.requestId).catch(() => undefined)
 
-  const isPlayed = world.playing > 0
+  const isPlayed = here.playing > 0
+  return pictureUnder($, e, { w, rows, cells }, body, {
+    words: [isPlayed ? '' : TITLES[s.land], s.score ? `${s.score} shot down` : '', isPlayed ? '↑ ↓ fly, space shoots, esc to type' : 'click to play'],
+    buttons: [
+      more,
+      <Button key="scene-next" label="next" plain onPress={() => void nextPlace($)} />,
+      <Button key="scene-shut-it" label="✕ close" plain onPress={() => void shut($, true)} />,
+    ],
+  })
+}
+
+/** The body, the picture under it with the layer that hears clicks, and one line of words and buttons. */
+export function pictureUnder(
+  $: EngineInterface,
+  e: Parameters<EngineInterface['ui']['resolve']>[0],
+  picture: { w: number; rows: number; cells: string },
+  body: JSX.Element,
+  line: { words: string[]; buttons: (JSX.Element | false)[] },
+): JSX.Element {
+  const { Box, Text, Raster } = $.ui.resolve(e) as unknown as Ui
+  const { Client } = $.ui.resolve(e as { surface: 'terminal'; component: 'Pane' } & typeof e)
+  const { w, rows } = picture
   return (
     <Box flexDirection="column">
       {body}
       <Box key="scene-box" flexDirection="column" marginTop={1}>
         <Box width={w} height={rows}>
-          <Raster key={KEY} columns={w} rows={rows} cells={cells} />
+          <Raster key={KEY} columns={w} rows={rows} cells={picture.cells} />
           <Box position="absolute" left={0} top={0} width={w} height={rows}>
             <Client key={PAD} module="./pad.tsx" props={null} width={w} height={rows} />
           </Box>
         </Box>
         <Box flexDirection="row" justifyContent="space-between">
           <Box flexGrow={1} flexShrink={1}>
-            <Text dimColor wrap="truncate-end">{[isPlayed ? '' : TITLES[s.land], s.score ? `${s.score} shot down` : '', isPlayed ? '↑ ↓ fly, space shoots, esc to type' : 'click to play'].filter(Boolean).join(' · ')}</Text>
+            <Text dimColor wrap="truncate-end">{line.words.filter(Boolean).join(' · ')}</Text>
           </Box>
           <Box flexShrink={0} flexDirection="row" gap={2} marginLeft={2}>
-            <Button key="scene-next" label="next" plain onPress={() => void nextPlace($)} />
-            <Button key="scene-shut-it" label="✕ close" plain onPress={() => void shut($, true)} />
+            {line.buttons}
           </Box>
         </Box>
       </Box>

@@ -64,6 +64,11 @@ export type SceneState = {
   /** Closed from the pane; one line stays to open it. */
   isShut?: boolean
   isPlayed?: boolean
+  /** What the crab is up to while nobody works, and whether the person turned that off. */
+  act?: string
+  /** Moves when an act is asked for, so the pane draws again. */
+  tick?: number
+  isIdleOff?: boolean
 }
 
 export type Panel = {

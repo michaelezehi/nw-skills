@@ -3,22 +3,23 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { AgentRun, Flow, Panel, Phase, PlannedTask } from '../types'
 
-import { activityUnder } from './activity'
 import { agentCallDone, agentCallStart } from './agentCalls'
 import { cardTitle, digestBlock, isFinished } from './digest'
 import { frameOf, partyFrame, startMotion } from './motion'
 import type { Motion } from './motion'
 import { H, agentSvg, compactSvg, headerHeight, headerSvg, plannedSvg, rowSvg } from './svg'
 import { costOf, windowOf } from './pricing'
-import { filesUnder, keepFilesShut, noteFiles } from './files'
+import { keepFilesShut, noteFiles } from './files'
 import { isMainBusy, mainCallDone, mainCallStart, mainHead, mainTurnAt, mainTurnDone, registerNow, watched } from './now'
 import { BAR_PAD, board, isFoldedAt, norm, rowsOf } from './board'
-import { roomOf, rowsNeeded } from './room'
+import { registerShow, startShow } from './idle'
+import { paneUnder } from './pane'
+import { rowsNeeded } from './room'
 import { isSilent, isStale, live, plannedOf, staleOf } from './steps'
 import { PANEL_COLUMNS, STRIP_COLUMNS, STRIP_ROWS, strip } from './strip'
 import { terminalPane } from './terminal'
 import type { Look } from './terminal'
-import { registerScene, sceneCall, sceneTrouble, sceneUnder, startScene } from './scene'
+import { registerScene, sceneCall, sceneTrouble, startScene } from './scene'
 
 const flow = atom({ plugin: 'savvy-progress', key: 'flow' } as const, null)
 const agents = atom({ plugin: 'savvy-progress', key: 'agents' } as const, [])
@@ -385,12 +386,6 @@ async function toggleLog($: EngineInterface): Promise<void> {
   if ((await paneOf($))?.isPlaced) await openPane($)
 }
 
-// The pane from the top: the agents, what the main thread is doing, the scene, the files strip.
-async function paneUnder($: EngineInterface, e: Parameters<typeof sceneUnder>[1] & { props: { bodyColumns: number; scroll: { bodyRows: number } } }, body: JSX.Element): Promise<JSX.Element> {
-  const room = await roomOf($, e.props)
-  return filesUnder($, e, await sceneUnder($, e, { columns: room.columns, rows: room.scene }, await activityUnder($, e, room, body, () => void toggleLog($).catch(() => undefined))))
-}
-
 export const register: Register = (on, options) => {
   // Module scope is fine: session.start runs again on every (re)load, and a hot
   // reload cancels the old module's timers with its environment; `stop` covers a
@@ -461,6 +456,7 @@ export const register: Register = (on, options) => {
     })
 
     await startScene($)
+    await startShow($)
 
     // Ticks the running agents' clocks and every animation; no timer when nothing moves.
     motion?.stop()
@@ -477,6 +473,7 @@ export const register: Register = (on, options) => {
     return started
   })
   registerNow(on)
+  registerShow(on)
   registerScene(on)
 
   on('ui.message', { element: BAR_PAD }, async ($, e, next) => {
@@ -893,7 +890,7 @@ export const register: Register = (on, options) => {
         )}
       </Box>
     )
-  })()))
+  })(), () => void toggleLog($).catch(() => undefined)))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const f = await read($, flow)

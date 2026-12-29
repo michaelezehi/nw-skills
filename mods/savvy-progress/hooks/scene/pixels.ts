@@ -42,6 +42,7 @@ export type Inks = Readonly<Record<string, number>>
 export type Word = { x: number; y: number; text: string; color: number }
 
 export class Pixels {
+  /** A colour each, or -1 where the pane shows through. */
   readonly px: Int32Array
 
   constructor(
@@ -61,7 +62,9 @@ export class Pixels {
   tint(x: number, y: number, color: number, t: number): void {
     const i = Math.round(x)
     const j = Math.round(y)
-    if (i >= 0 && j >= 0 && i < this.w && j < this.h) this.px[j * this.w + i] = mix(this.px[j * this.w + i]!, color, t)
+    if (i < 0 || j < 0 || i >= this.w || j >= this.h) return
+    const under = this.px[j * this.w + i]!
+    if (under >= 0) this.px[j * this.w + i] = mix(under, color, t)
   }
 
   rect(x: number, y: number, w: number, h: number, color: number): void {
@@ -91,14 +94,16 @@ export class Pixels {
   }
 
   cells(words: readonly Word[] = [], isPlain = false): string {
-    if (isPlain) for (let i = 0; i < this.px.length; i++) this.px[i] = plain(this.px[i]!)
+    if (isPlain) for (let i = 0; i < this.px.length; i++) if (this.px[i]! >= 0) this.px[i] = plain(this.px[i]!)
     const rows = this.h >> 1
     const grid = new Grid(this.w, rows)
     for (let y = 0; y < rows; y++) {
       for (let x = 0; x < this.w; x++) {
         const top = this.px[y * 2 * this.w + x]!
         const low = this.px[(y * 2 + 1) * this.w + x]!
-        if (top === low) grid.set(x, y, ' ', DEFAULT, top)
+        if (top === low) grid.set(x, y, ' ', DEFAULT, top < 0 ? DEFAULT : top)
+        else if (low < 0) grid.set(x, y, '▀', top, DEFAULT)
+        else if (top < 0) grid.set(x, y, '▄', low, DEFAULT)
         else grid.set(x, y, '▀', top, low)
       }
     }
@@ -106,7 +111,9 @@ export class Pixels {
       const y = Math.round(word.y) >> 1
       ;[...word.text].forEach((ch, i) => {
         const x = Math.round(word.x) + i
-        if (x >= 0 && y >= 0 && x < this.w && y < rows) grid.set(x, y, ch, word.color, this.px[y * 2 * this.w + x]!)
+        if (x < 0 || y < 0 || x >= this.w || y >= rows) return
+        const under = this.px[y * 2 * this.w + x]!
+        grid.set(x, y, ch, word.color, under < 0 ? DEFAULT : under)
       })
     }
     return grid.cells()

@@ -112,6 +112,8 @@ describe('scene', () => {
     const clock = mock.clock(on)
     mock.store(on)
     on('session.cwd', () => ({ value: '/work' }))
+    // Without the idle show the scene holds still here until somebody works.
+    await $.command.run({ command: 'idle', args: 'off' } as never)
     const tall = await mountPane($, 50)
     expect(await tall.find({ key: 'scene' })).toBeDefined()
     await (tall as unknown as { pointer: (e: object) => Promise<void> }).pointer({ type: 'down', x: 30, y: 5, button: 'left' })

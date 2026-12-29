@@ -13,6 +13,10 @@ export type PadInput = {
   y: number
   /** The last thing pressed was a key, so shots go straight ahead. */
   isKeys: boolean
+  /** Told because the window's focus or the wish for less motion changed, not for a press. */
+  isView?: boolean
+  isAway?: boolean
+  isStill?: boolean
 }
 
 /** Frames the clock keeps going for a player when nobody works: about 20 seconds. */
@@ -24,6 +28,10 @@ export function isInput(v: unknown): v is PadInput {
   const p = v as PadInput | null
   return typeof p === 'object' && p !== null && [p.fires, p.ups, p.downs, p.x, p.y].every(n => Number.isFinite(n)) && typeof p.isKeys === 'boolean'
 }
+
+/** Whether anything was pressed since `last`: a press and a change of view may share one post. */
+export const isPress = (now: PadInput, last: PadInput | null): boolean =>
+  !now.isView || now.fires > (last?.fires ?? 0) || now.ups > (last?.ups ?? 0) || now.downs > (last?.downs ?? 0)
 
 /** `last` is what the pad said before; a smaller total means it was drawn anew. Answers the shots asked for. */
 export function play(w: World, now: PadInput, last: PadInput | null, isOver = false): number {

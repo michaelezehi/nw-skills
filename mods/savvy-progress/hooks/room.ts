@@ -5,8 +5,9 @@ import type { AgentRun, Flow, Panel } from '../types'
 
 import { isFinished } from './digest'
 import { filesRows } from './files'
+import { SHOW_ROWS, fitsShow, isShowWanted } from './idle'
 import { isMainBusy, mainNow } from './now'
-import { sceneRows } from './scene'
+import { isScenePlayed, sceneRows } from './scene'
 import { live, plannedOf } from './steps'
 import { digestRows } from './summary'
 import { paneRows } from './terminal'
@@ -44,6 +45,10 @@ export type Room = {
   /** The list keeps its full height, so a scene under it is not resized by every call. */
   isFixed: boolean
   scene: number
+  /** Nobody works and there is room: the picture is the idle show. */
+  isShow: boolean
+  /** The picture has the crab in it, so the empty pane's own small one steps aside. */
+  isBare: boolean
 }
 
 type Crew = { isAlone: boolean; rows: number; isLogOpen: boolean }
@@ -72,17 +77,21 @@ export async function rowsNeeded($: EngineInterface): Promise<number> {
   return (isAlone ? 0 : rows) + PANEL_ROWS + (isLogOpen ? 6 * ENTRY_ROWS : 0)
 }
 
-export async function roomOf($: EngineInterface, props: { bodyColumns: number; scroll: { bodyRows: number } }): Promise<Room> {
+export async function roomOf($: EngineInterface, props: { bodyColumns: number; scroll: { bodyRows: number } }, isTerminal: boolean): Promise<Room> {
   const crew = await crewOf($)
   const m = await mainNow($)
   // Only once Claude has done something does the panel stand in for the empty picture.
   const isListed = m.isBusy || m.log.some(c => c.at >= m.turnAt)
-  const above = crew.isAlone ? (isListed ? 0 : crew.rows + EMPTY_ROWS) : crew.rows
-  const left = props.scroll.bodyRows - above - (isListed ? PANEL_ROWS : HEAD_ROWS) - (await filesRows($))
-  const wanted = await sceneRows($)
+  const free = props.scroll.bodyRows - (isListed ? PANEL_ROWS : HEAD_ROWS) - (await filesRows($))
+  const isEmpty = crew.isAlone && !isListed
+  const isIdle = isTerminal && (await isShowWanted($))
+  const isBare = isEmpty && (isIdle || (await isScenePlayed($))) && fitsShow(props.bodyColumns, free)
+  const left = free - (crew.isAlone ? (isListed || isBare ? 0 : crew.rows + EMPTY_ROWS) : crew.rows)
+  const wanted = isIdle ? SHOW_ROWS : await sceneRows($)
   const isLogOpen = isListed && crew.isLogOpen
   const isFixed = isLogOpen && wanted > ENTRY_ROWS
   const most = (crew.isAlone ? MOST_ENTRIES : MOST_UNDER_AGENTS) / (isFixed ? 2 : 1)
   const entries = isLogOpen ? Math.max(LEAST_ENTRIES, Math.min(most, Math.floor((left - wanted) / ENTRY_ROWS))) : 0
-  return { columns: props.bodyColumns, isAlone: crew.isAlone, isLogOpen, entries, isFixed, scene: left - entries * ENTRY_ROWS }
+  const scene = left - entries * ENTRY_ROWS
+  return { columns: props.bodyColumns, isAlone: crew.isAlone, isLogOpen, entries, isFixed, scene, isShow: isIdle && fitsShow(props.bodyColumns, scene), isBare }
 }

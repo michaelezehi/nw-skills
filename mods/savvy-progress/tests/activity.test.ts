@@ -66,6 +66,7 @@ describe('activity', () => {
       if (command.includes('push')) await push.wait
       return (command.includes('vitest') ? { result: 'x', isError: true } : { result: 'ok' }) as never
     })
+    await $.command.run({ command: 'idle', args: 'off' } as never)
     const panel = await $.ui.mount(PANE)
     expect(await panel.find({ type: 'Text', text: 'No agents out' })).toBeDefined()
 

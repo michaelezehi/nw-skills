@@ -176,7 +176,7 @@ export async function activityUnder(
   if (!m.isBusy && !item) {
     return (
       <Box flexDirection="column">
-        {body}
+        {!room.isBare && body}
         <Box key="now-main" marginTop={1} paddingLeft={1}>
           {row(ui, 'now-head', state, <Text color={MUTED}>{clock}</Text>)}
         </Box>

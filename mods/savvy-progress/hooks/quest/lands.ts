@@ -317,17 +317,17 @@ function castle(p: Pixels, { far, tick }: Look): void {
   })
 }
 
-export const VIEWS: Record<ViewName, { title: string; pace: number; paint: (p: Pixels, look: Look) => void }> = {
-  think: { title: 'Thinking', pace: 0.8, paint: think },
-  read: { title: 'Reading', pace: 0.7, paint: read },
-  search: { title: 'Searching', pace: 0.7, paint: search },
-  web: { title: 'On the web', pace: 1.5, paint: web },
-  build: { title: 'Building', pace: 0.6, paint: build },
-  command: { title: 'Running it', pace: 1.4, paint: command },
-  test: { title: 'Testing', pace: 0.7, paint: test },
-  ship: { title: 'Shipping', pace: 2, paint: ship },
-  crew: { title: 'With the crew', pace: 1, paint: crew },
-  write: { title: 'Writing back', pace: 0.9, paint: write },
-  town: { title: 'Errands', pace: 1, paint: town },
-  castle: { title: 'The castle', pace: 0, paint: castle },
+export const VIEWS: Record<ViewName, { pace: number; paint: (p: Pixels, look: Look) => void }> = {
+  think: { pace: 0.8, paint: think },
+  read: { pace: 0.7, paint: read },
+  search: { pace: 0.7, paint: search },
+  web: { pace: 1.5, paint: web },
+  build: { pace: 0.6, paint: build },
+  command: { pace: 1.4, paint: command },
+  test: { pace: 0.7, paint: test },
+  ship: { pace: 2, paint: ship },
+  crew: { pace: 1, paint: crew },
+  write: { pace: 0.9, paint: write },
+  town: { pace: 1, paint: town },
+  castle: { pace: 0, paint: castle },
 }

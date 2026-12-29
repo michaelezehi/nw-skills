@@ -1,56 +1,50 @@
-// The quest on screen: one picture inside the Working panel, painted again in place (`$.ui.blit`)
-// while Claude works and until the crab is home, with no timer after that.
+// The quest on screen: a small square at the left of the Working panel, painted again in place
+// (`$.ui.blit`). It runs while Claude works and until the crab is home, then slower while it waits
+// in front of its castle; ten minutes on it keeps no timer.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
 import type { MainThread, SceneState } from '../../types'
 
-import { fmtAgo, mainNow } from '../now'
+import { mainNow } from '../now'
 import { isPlainTerminal } from '../scene'
 import { VIEWS } from './lands'
 import type { ViewName } from './lands'
-import { isSettled, newQuest, paintQuest, resizeQuest, stepQuest } from './quest'
+import { MINI, isSettled, newQuest, paintQuest, restingQuest, stepQuest } from './quest'
 import type { Now, Quest } from './quest'
 import { viewOf } from './work'
 
 const scene = atom({ plugin: 'savvy-progress', key: 'scene' } as const, { pick: 'auto', land: 'space', score: 0, isShut: false } as SceneState)
 
 export const QUEST = 'quest'
-export const QUEST_LEAST = 8
-export const QUEST_MOST = 10
-/** The panel's own width that the castle and the way to it need. */
-const LEAST_WIDTH = 44
+/** What the square and the air beside it take of the panel's width, and the least the words keep. */
+export const QUEST_COLUMNS = MINI.columns + 2
+const LEAST_WORDS = 24
 const FRAME_MS = 110
+const REST_MS = 240
+const REST_FOR_MS = 10 * 60_000
 /** Frames each land gets on a tour. */
 const TOUR_FRAMES = 44
 
 let quest: Quest | null = null
 let cells = ''
-let size = { w: 0, rows: 0 }
-let timer: Timer | null = null
+let timer: { handle: Timer; isSlow: boolean } | null = null
+/** When the crab came to rest. */
+let restAt = 0
 /** Lands still to be shown on a tour, with frames to go in this one. */
 let tour: { left: ViewName[]; frames: number; coins: number } | null = null
 
 function halt(): void {
-  timer?.cancel()
+  timer?.handle.cancel()
   timer = null
 }
 
-/** Whether the picture still has somewhere to go. */
-export const isQuestMoving = (): boolean => tour !== null || (quest !== null && !isSettled(quest, size.w, size.rows * 2))
-
-/** What the quest's part of the panel takes of `free` rows, its line of air not counted. Nothing until there was work. */
-export async function questRows($: EngineInterface, columns: number, free: number, wanted: number, isBusy: boolean): Promise<number> {
-  if ((await read($, scene)).isQuestOff || columns - 4 < LEAST_WIDTH || (!quest && !isBusy) || free - 1 < QUEST_LEAST) return 0
-  const spare = free - 1 - wanted
-  // At rest it only stays where what comes under it fits as well.
-  if (spare < QUEST_LEAST && !isBusy && !isQuestMoving()) return 0
-  return Math.max(QUEST_LEAST, Math.min(QUEST_MOST, spare))
+/** Whether the square fits beside the words in a panel this wide inside. */
+export async function isQuestShown($: EngineInterface, width: number): Promise<boolean> {
+  return !(await read($, scene)).isQuestOff && width - QUEST_COLUMNS >= LEAST_WORDS
 }
 
 function nowOf(m: MainThread): Now {
-  const calls = m.calls ?? 0
-  const line = [calls ? `${calls} ${calls === 1 ? 'coin' : 'coins'}` : '', fmtAgo(m.lastTurnMs)].filter(Boolean).join(', ')
   if (tour) {
     if (--tour.frames <= 0) {
       tour.left.shift()
@@ -58,46 +52,47 @@ function nowOf(m: MainThread): Now {
     }
     const [view] = tour.left
     if (view) return { view, coins: tour.coins, failed: tour.left.length < 8 ? 1 : 0, end: null }
-    const end = { isStopped: false, line: `${tour.coins} coins, on tour` }
     tour = null
-    return { view: null, coins: 0, failed: 0, end }
+    return { view: null, coins: 0, failed: 0, end: { isStopped: false } }
   }
-  return { view: m.isBusy ? viewOf(m) : null, coins: calls, failed: m.failed ?? 0, end: m.isBusy ? null : { isStopped: m.isStopped === true, line } }
+  return { view: m.isBusy ? viewOf(m) : null, coins: m.calls ?? 0, failed: m.failed ?? 0, end: m.isBusy ? null : { isStopped: m.isStopped === true } }
 }
 
 async function beat($: EngineInterface, mine: Timer, requestId: string): Promise<void> {
-  if (timer !== mine || !quest) return mine.cancel()
+  if (timer?.handle !== mine || !quest) return mine.cancel()
   const m = await mainNow($)
-  if (timer !== mine) return
+  if (timer?.handle !== mine) return
   // Real work ends a tour.
   if (m.isBusy) tour = null
-  stepQuest(quest, size.w, size.rows * 2, nowOf(m))
-  cells = paintQuest(quest, size.w, size.rows * 2, isPlainTerminal())
-  const shown = await $.ui.blit({ requestId, key: QUEST, cells, columns: size.w, rows: size.rows })
+  stepQuest(quest, nowOf(m))
+  cells = paintQuest(quest, isPlainTerminal())
+  const shown = await $.ui.blit({ requestId, key: QUEST, cells, columns: MINI.columns, rows: MINI.rows })
+  if (timer?.handle !== mine) return
   // The pane is shut or another size now: its next drawing starts the clock again.
-  if (shown.deny !== undefined && timer === mine) return halt()
-  if (timer === mine && !m.isBusy && !isQuestMoving()) {
-    halt()
-    // The rows are shared out anew now that it stands still.
-    const at = await $.clock.now()
-    await update($, scene, s => ({ ...s, tick: at }))
-  }
+  if (shown.deny !== undefined) return halt()
+  run($, requestId, m.isBusy, await $.clock.now())
 }
 
-/** The picture at this size, and its clock when there is something to show. */
-export function questPicture($: EngineInterface, requestId: string | undefined, m: MainThread, at: number, w: number, rows: number, Raster: (p: Record<string, unknown>) => JSX.Element): JSX.Element {
-  quest ??= newQuest(at, viewOf(m) ?? 'think')
-  if (size.w !== w || size.rows !== rows) {
-    resizeQuest(quest, w)
-    size = { w, rows }
-    cells = ''
-  }
-  if (cells === '' || timer === null) cells = paintQuest(quest, w, rows * 2, isPlainTerminal())
-  if (timer === null && requestId && (m.isBusy || isQuestMoving())) {
-    const mine: Timer = $.clock.every(FRAME_MS, () => void beat($, mine, requestId).catch(halt))
-    timer = mine
-  }
-  return <Raster key={QUEST} columns={w} rows={rows} cells={cells} />
+/** Sees to it that the clock runs at the pace the moment asks for, or not at all. */
+function run($: EngineInterface, requestId: string, isBusy: boolean, at: number): void {
+  if (!quest) return
+  const isSlow = !isBusy && tour === null && isSettled(quest)
+  if (!isSlow) restAt = 0
+  else if (restAt === 0) restAt = at
+  if (isSlow && at - restAt > REST_FOR_MS) return halt()
+  if (timer?.isSlow === isSlow) return
+  halt()
+  const handle: Timer = $.clock.every(isSlow ? REST_MS : FRAME_MS, () => void beat($, handle, requestId).catch(halt))
+  timer = { handle, isSlow }
+}
+
+/** The square, and its clock. */
+export function questPicture($: EngineInterface, requestId: string | undefined, m: MainThread, at: number, Raster: (p: Record<string, unknown>) => JSX.Element): JSX.Element {
+  // Loaded anew after the work was done, it takes up where the turn ended.
+  quest ??= m.isBusy ? newQuest(at, viewOf(m) ?? 'think') : restingQuest(at, m.isStopped === true)
+  if (cells === '' || timer === null) cells = paintQuest(quest, isPlainTerminal())
+  if (requestId) run($, requestId, m.isBusy, at)
+  return <Raster key={QUEST} columns={MINI.columns} rows={MINI.rows} cells={cells} />
 }
 
 export const registerQuest = (on: Parameters<Register>[0]): void => {

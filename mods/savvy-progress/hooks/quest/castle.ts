@@ -16,9 +16,8 @@ const FLAG = 0xff5d6c
 /** Where things stand, counted from the left edge of the castle's land. */
 export type Plan = { size: number; pole: number; left: number; door: number; wide: number }
 
-export const planOf = (w: number): Plan => {
-  const [size, gap] = w >= 60 ? [28, 11] : [20, 8]
-  const left = 14 + gap
+export const planOf = (): Plan => {
+  const [size, left] = [20, 22]
   return { size, pole: 14, left, door: left + size / 2, wide: left + size + 2 }
 }
 
@@ -29,10 +28,14 @@ const SHUT = 5
 const RAISE = 9
 const PARTY = 46
 
+/** Frames from the jump at the pole to the last rocket, for the walk `planOf` leaves. */
+const WALK = Math.ceil((planOf().door - planOf().pole - 8) / 1.2)
+export const FINISH_FRAMES = JUMP + SLIDE + OVER + WALK + SHUT + RAISE + PARTY
+
 /** How far short of the pole the crab takes off. */
 export const RUN_UP = 13
 
-export type Finish = { x: number; hop: number; pose: Pose; /** The pole's flag, the door and the castle's flag, 0 to 1. */ slid: number; shut: number; raised: number; party: number; isIn: boolean; isOver: boolean }
+export type Finish = { x: number; hop: number; pose: Pose; /** The pole's flag, the door and the castle's flag, 0 to 1. */ slid: number; shut: number; raised: number; party: number; isIn: boolean }
 
 /** The whole finish at frame `t`, for a castle's land that begins at `gate`. */
 export function finishAt(t: number, h: number, plan: Plan, gate: number): Finish {
@@ -40,12 +43,11 @@ export function finishAt(t: number, h: number, plan: Plan, gate: number): Finish
   const high = Math.max(3, Math.min(9, g - 9))
   const pole = gate + plan.pole
   const door = gate + plan.door
-  const walk = Math.ceil((door - pole - 8) / 1.2)
-  const at = [JUMP, SLIDE, OVER, walk, SHUT, RAISE, PARTY].reduce<number[]>((sums, n) => [...sums, (sums.at(-1) ?? 0) + n], [])
-  const [jumped, slid, over, inside, shut, raised, done] = at as [number, number, number, number, number, number, number]
-  const base = { slid: ease(t, jumped, slid), shut: ease(t, inside, shut), raised: ease(t, shut, raised), party: t - shut, isIn: t >= inside, isOver: t >= done }
+  const at = [JUMP, SLIDE, OVER, WALK, SHUT, RAISE].reduce<number[]>((sums, n) => [...sums, (sums.at(-1) ?? 0) + n], [])
+  const [jumped, slid, over, inside, shut, raised] = at as [number, number, number, number, number, number]
+  const base = { slid: ease(t, jumped, slid), shut: ease(t, inside, shut), raised: ease(t, shut, raised), party: t - shut, isIn: t >= inside }
   if (t < jumped) return { ...base, x: pole - RUN_UP + (RUN_UP - 6) * (t / JUMP), hop: high * ease(t, 0, jumped), pose: { right: { x: 1, y: -3 }, eyes: 'wide' } }
-  if (t < slid) return { ...base, x: pole - 6, hop: high * (1 - ease(t, jumped, slid)), pose: { right: { x: 1, y: -2 }, left: { x: 5, y: -1 }, eyes: 'happy' } }
+  if (t < slid) return { ...base, x: pole - 6, hop: high * (1 - ease(t, jumped, slid)), pose: { right: { x: 1, y: -2 }, left: { x: 0, y: -3 }, eyes: 'happy' } }
   if (t < over) return { ...base, x: pole - 6 + 14 * ((t - slid) / OVER), hop: arc(t - slid, OVER, 4), pose: { left: { x: 0, y: -3 }, right: { x: 0, y: -3 }, eyes: 'happy' } }
   return { ...base, x: Math.min(door, pole + 8 + (t - over) * 1.2), hop: 0, pose: { step: t / 2, eyes: 'open' } }
 }
@@ -63,11 +65,11 @@ export function drawPole(p: Pixels, x: number, slid: number, tick: number): void
   p.rect(x + 2, y + 1, 1, 1, 0xffffff)
 }
 
-const doorOf = (h: number, plan: Plan): { half: number; tall: number } => ({ half: plan.size > 24 ? 5 : 4, tall: Math.min(8, groundOf(h) - 6) })
+const doorOf = (h: number): { half: number; tall: number } => ({ half: 4, tall: Math.min(8, groundOf(h) - 6) })
 
 /** Behind the crab: what the open door shows. */
 export function drawHall(p: Pixels, plan: Plan, gate: number): void {
-  const { half, tall } = doorOf(p.h, plan)
+  const { half, tall } = doorOf(p.h)
   p.rect(gate + plan.door - half, groundOf(p.h) - tall, half * 2, tall, 0x2a1838)
   p.rect(gate + plan.door - half + 2, groundOf(p.h) - 1, half * 2 - 4, 1, 0xb0304a)
 }
@@ -77,7 +79,7 @@ export function drawCastle(s: Stage, plan: Plan, gate: number, f: Pick<Finish, '
   const { p, tick } = s
   const g = groundOf(p.h)
   const [x, size] = [gate + plan.left, plan.size]
-  const door = doorOf(p.h, plan)
+  const door = doorOf(p.h)
   const wall = door.tall + 1
   const tower = Math.min(wall + 3, g - 3)
   const keep = Math.min(wall + 4, g - 3)
@@ -114,12 +116,12 @@ export function drawCastle(s: Stage, plan: Plan, gate: number, f: Pick<Finish, '
 
 const SPARKS = [0xffd23d, 0xff6fb5, 0x5fe3ff, 0x9dff7a, 0xffffff]
 
-/** One rocket after another over the roofs, `t` frames after the door shut. */
-export function drawFireworks(p: Pixels, t: number, seed: number): void {
+/** One rocket after another over the roofs, `t` frames after the door shut, inside `wide` columns from `from`. */
+export function drawFireworks(p: Pixels, t: number, seed: number, from: number, wide: number): void {
   for (let n = 0; n < 5; n++) {
     const age = t - n * 8
     if (age < 0 || age > 13) continue
-    const x = p.w * (0.12 + noise(seed + n * 3) * 0.76)
+    const x = from + wide * (0.12 + noise(seed + n * 3) * 0.76)
     const y = 3 + noise(seed + n * 3 + 1) * (p.h * 0.32)
     const color = SPARKS[n % SPARKS.length]!
     const r = age * 0.62

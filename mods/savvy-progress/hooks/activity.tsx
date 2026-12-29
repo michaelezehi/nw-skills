@@ -6,8 +6,8 @@ import { rgbOf } from './cells'
 import { frameOf } from './motion'
 import { fmtAgo, mainNow } from './now'
 import { LINE, wakeLine } from './pulse'
-import { questPicture } from './quest'
-import { ENTRY_ROWS, TEXT_ROWS } from './room'
+import { QUEST_COLUMNS, questPicture } from './quest'
+import { ENTRY_ROWS, QUEST_TEXT_ROWS, TEXT_ROWS } from './room'
 import type { Room } from './room'
 import { wrap } from './summary'
 import { lineCells } from './swag'
@@ -31,8 +31,6 @@ const MUTED = '#8a8a8a'
 const FRAME = '#4e4e4e'
 const TOOL_COLUMNS = 12
 const MOST_TICKS = 40
-/** A wider quest would only be more sky. */
-const MOST_QUEST = 120
 
 const phaseText = (p: MainPhase): string =>
   p.kind === 'asking' ? 'Waiting for a response' : p.kind === 'thinking' ? 'Thinking' : p.kind === 'writing' ? 'Writing the reply' : `Preparing a ${p.tool} call`
@@ -90,10 +88,12 @@ function row({ Box }: Ui, key: string, left: JSX.Element, right: JSX.Element | f
   )
 }
 
-function reader(ui: Ui, item: Entry | null, others: MainCall[], isBusy: boolean, width: number, line: JSX.Element | false): JSX.Element {
+function reader(ui: Ui, item: Entry | null, others: MainCall[], isBusy: boolean, width: number, rows: number, line: JSX.Element | false): JSX.Element {
   const { Box, Text } = ui
   const look = LOOK[item?.kind ?? 'phase']
   const isNow = item?.kind === 'live' || item?.kind === 'phase'
+  const words = wrap(item ? item.label || item.tool : isBusy ? 'Starting' : '', width, item?.detail ? Math.max(1, rows / 2) : rows)
+  const detail = item?.detail ? wrap(item.detail, width, rows - words.length) : []
   const beside = others.map(c => `${c.tool} ${c.label}`.trim()).join('  ·  ')
   return (
     <Box key="now-reader" flexDirection="column" marginTop={1}>
@@ -106,19 +106,21 @@ function reader(ui: Ui, item: Entry | null, others: MainCall[], isBusy: boolean,
         </Text>,
         item !== null && <Text color={isNow ? look.color : MUTED} bold={isNow}>{item.time}</Text>,
       )}
-      <Box flexDirection="column" height={TEXT_ROWS} overflow="hidden">
-        {wrap(item ? item.label || item.tool : isBusy ? 'Starting' : '', width, item?.detail ? 1 : TEXT_ROWS).map((text, i) => (
+      <Box flexDirection="column" height={rows} overflow="hidden">
+        {words.map((text, i) => (
           <Box key={`now-text-${i}`}>
             <Text color={isNow ? undefined : MUTED} bold={isNow} wrap="truncate-end">
               {text}
             </Text>
           </Box>
         ))}
-        {item?.detail && (
-          <Text color={MUTED} wrap="truncate-end">
-            {item.detail}
-          </Text>
-        )}
+        {detail.map((text, i) => (
+          <Box key={`now-detail-${i}`}>
+            <Text color={MUTED} wrap="truncate-end">
+              {text}
+            </Text>
+          </Box>
+        ))}
       </Box>
       {line}
       <Box height={1}>
@@ -187,8 +189,9 @@ export async function activityUnder(
     )
   }
 
-  // Inside the frame and its padding.
-  const width = Math.max(16, room.columns - 4)
+  // Inside the frame and its padding, and the words' part of that beside the quest.
+  const inside = Math.max(16, room.columns - 4)
+  const width = inside - (room.isQuest ? QUEST_COLUMNS : 0)
   const isNow = item?.kind === 'live' || item?.kind === 'phase'
   const tint = rgbOf(LOOK[item?.kind ?? 'phase'].color)
   if (isTerminal && m.isBusy && e.requestId) wakeLine($, e.requestId, width, tint)
@@ -222,13 +225,17 @@ export async function activityUnder(
         marginTop={1}
         {...(isTerminal ? { width: room.columns, borderStyle: 'round', borderColor: isNow ? LOOK[item!.kind].color : FRAME, paddingLeft: 1, paddingRight: 1 } : {})}
       >
-        {row(ui, 'now-head', state, <Text color={m.isBusy ? LOOK.live.color : MUTED}>{clock}</Text>)}
-        {isTerminal && room.quest > 0 && <Box marginTop={1}>{questPicture($, e.requestId, m, at, Math.min(MOST_QUEST, width), room.quest, Raster)}</Box>}
-        {reader(ui, item, others, m.isBusy, width, line)}
-        {calls > 0 ? row(ui, 'now-done', fold, ticks) : <Text color={MUTED}>Nothing finished yet</Text>}
+        <Box key="now-body" flexDirection="row">
+          {room.isQuest && <Box flexShrink={0} width={QUEST_COLUMNS}>{questPicture($, e.requestId, m, at, Raster)}</Box>}
+          <Box key="now-words" flexDirection="column" {...(isTerminal ? { width } : { flexGrow: 1 })}>
+            {row(ui, 'now-head', state, <Text color={m.isBusy ? LOOK.live.color : MUTED}>{clock}</Text>)}
+            {reader(ui, item, others, m.isBusy, width, room.isQuest ? QUEST_TEXT_ROWS : TEXT_ROWS, line)}
+            {calls > 0 ? row(ui, 'now-done', fold, ticks) : <Text color={MUTED}>Nothing finished yet</Text>}
+          </Box>
+        </Box>
         {room.isLogOpen && (
           <Box key="now-log" flexDirection="column" height={room.isFixed ? room.entries * ENTRY_ROWS : undefined}>
-            {entries.map(n => entryRow(ui, n, width))}
+            {entries.map(n => entryRow(ui, n, inside))}
           </Box>
         )}
       </Box>

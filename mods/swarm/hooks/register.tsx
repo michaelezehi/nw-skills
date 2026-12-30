@@ -363,9 +363,10 @@ export const register: Register = on => {
     // A wide window puts the files beside the hive; a narrow one puts them under it.
     const SIDE = 36
     const beside = canvasFor(Math.max(30, columns - SIDE), Math.max(10, spare), cells.length)
-    const isBeside = files.length > 0 && columns - beside.columns >= SIDE
     const under = (n: number): { columns: number; rows: number } => canvasFor(columns, Math.max(10, spare - (n ? n + 2 : 0)), cells.length)
     const isDrawn = (c: { columns: number; rows: number }): boolean => layout(c.columns, c.rows, cells.length).r >= SMALLEST
+    // Not where the files would leave too little room to draw it at all.
+    const isBeside = files.length > 0 && columns - beside.columns >= SIDE && (isDrawn(beside) || !isDrawn(under(0)))
     // Short of rows, the picture comes before the files: each agent's page lists its own.
     const below = Math.min(files.length, isShort ? 2 : 4)
     const listed = isBeside ? Math.min(files.length, Math.max(4, beside.rows - 2)) : isDrawn(under(below)) || !isDrawn(under(0)) ? below : 0

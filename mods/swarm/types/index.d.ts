@@ -22,6 +22,12 @@ export type SwarmEvent = {
   tokens?: number
 }
 
+/** One of the crew at the curtain call. */
+export type SwarmActor = { id: string; type: string; title: string; status: 'done' | 'failed' }
+
+/** The curtain call: `finale` once all is done, `bye` as new work begins, `off` when the person asked for the hive back. */
+export type SwarmShow = { kind: 'finale' | 'bye' | 'off'; since: number; cast: SwarmActor[] }
+
 declare module 'claude-code' {
   interface PluginState {
     swarm: {
@@ -37,6 +43,9 @@ declare module 'claude-code' {
       isDemo: boolean
       /** The hive is open, so another mod's agents panel can stay shut. */
       isOpen: boolean
+      /** When the run on show began: agents who finished before it have left the hive. 0 shows them all. */
+      act: number
+      show: SwarmShow | null
       /** The cell whose page is open: an agent's id, `main`, or a kind of agent; null for the hive. */
       picked: string | null
       over: string | null

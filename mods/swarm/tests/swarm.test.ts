@@ -5,7 +5,7 @@ import type { SwarmEvent } from '../types'
 import { DEMO } from '../hooks/demo'
 import { MOST, addEvent, beesAt, cellsOf, lit, queenAt } from '../hooks/events'
 import { drawHive, layout } from '../hooks/hive'
-import { brief, sayTool } from '../hooks/register'
+import { brief, sayTool } from '../hooks/words'
 
 const ev = (kind: SwarmEvent['kind'], id: string, over: Partial<SwarmEvent> = {}): SwarmEvent => ({ at: 0, kind, id, text: '', ...over })
 const RUN = [

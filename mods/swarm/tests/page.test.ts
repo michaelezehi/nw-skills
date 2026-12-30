@@ -7,7 +7,7 @@ import { DEMO } from '../hooks/demo'
 import { addSaid, pageOf } from '../hooks/events'
 import { cellAt } from '../hooks/hit'
 import { canvasFor, layout, pack } from '../hooks/hive'
-import { clean, fullOf } from '../hooks/register'
+import { clean, fullOf } from '../hooks/words'
 
 type Engine = Parameters<Parameters<typeof test>[1]>[0]
 type Hands = { pointer: (e: object) => Promise<void> }

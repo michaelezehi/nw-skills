@@ -45,6 +45,16 @@ export function addSaid(events: readonly SwarmEvent[], e: SwarmEvent, since: num
   return [...next, ...events.slice(to)]
 }
 
+/**
+ * The run that began at `act`: agents who finished before it have left, until one of them is
+ * written to or works again, and then it is back with all it did.
+ */
+export function sinceAct(events: readonly SwarmEvent[], act: number): readonly SwarmEvent[] {
+  if (act === 0) return events
+  const back = new Set(events.filter(e => e.at >= act && e.id !== 'main').map(e => e.id))
+  return events.filter(e => e.at >= act || back.has(e.id))
+}
+
 /** Every bee as it stood after the first `count` events. */
 export function beesAt(events: readonly SwarmEvent[], count: number): Bee[] {
   const bees = new Map<string, Bee>()

@@ -3,12 +3,15 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import type { SwarmEvent } from '../types'
-import { DEMO } from './demo'
+import type { SwarmEvent, SwarmShow } from '../types'
+import { SHOW_FRAME_MS, awaitCurtain, beat, callCrew, dropCurtain, endShow, onWork, sceneBox, sceneView, showNow } from './curtain'
 import { addEvent, addSaid, beesAt, cellsOf, lit, pageOf, queenAt } from './events'
 import type { Queued } from './events'
+import { drawFold } from './finale'
 import { SMALLEST, canvasFor, drawHive, layout } from './hive'
 import { groupView, pageView } from './page'
+import { PAD, PANE, isOnScreen, lookAtTerminal, main, redraw, shown } from './state'
+import { brief, clean, fullOf, sayTool, short } from './words'
 
 const eventsAtom = atom({ plugin: 'swarm', key: 'events' } as const, [] as SwarmEvent[])
 const cursorAtom = atom({ plugin: 'swarm', key: 'cursor' } as const, null as number | null)
@@ -20,9 +23,10 @@ const isOpenAtom = atom({ plugin: 'swarm', key: 'isOpen' } as const, false)
 const pickedAtom = atom({ plugin: 'swarm', key: 'picked' } as const, null as string | null)
 const overAtom = atom({ plugin: 'swarm', key: 'over' } as const, null as string | null)
 const unfoldedAtom = atom({ plugin: 'swarm', key: 'unfolded' } as const, [] as string[])
+const actAtom = atom({ plugin: 'swarm', key: 'act' } as const, 0)
+const showAtom = atom({ plugin: 'swarm', key: 'show' } as const, null as SwarmShow | null)
 const FLOW = { plugin: 'savvy-progress', key: 'flow' } as const
 
-const PANE = 'swarm'
 const OPEN = 'mcp__swarm__open'
 /** Calls that run the hive or the progress bar say nothing about the work. */
 const OWN = /^mcp__(swarm|savvy-progress)__|^(ToolSearch|SubagentHandback)$/
@@ -40,6 +44,8 @@ const HELP: readonly [string, string][] = [
   ['/swarm side', 'beside the chat'],
   ['/swarm demo', 'sample run'],
   ['/swarm clear', 'drop finished agents'],
+  ['/swarm bow', 'curtain call'],
+  ['/swarm all', 'bring everyone back'],
   ['▸', 'play it back'],
   ['‹ ›', 'one step'],
   ['click the line', 'jump there'],
@@ -51,62 +57,18 @@ const MUTED = '#8a8a8a'
 const FAINT = '#585858'
 const GREEN = '#87d75f'
 
-const PAD = 'hive-pad'
 /** Tells one call from another, so its end finds its start. */
 let calls = 0
 
 /** Running while the hive is on screen and something in it moves. */
 let timer: Timer | null = null
-/** A turn of the main session is running. */
-let isMainBusy = false
-
-const short = (path: string): string => path.split('/').slice(-2).join('/')
-
-/** A tool call in a few words. */
-export function sayTool(tool: string, input: Record<string, unknown>): string {
-  const name = /^mcp__.*__(.+)$/.exec(tool)?.[1] ?? tool
-  const target = ['file_path', 'notebook_path', 'pattern', 'query', 'url', 'skill'].map(k => input[k]).find((v): v is string => typeof v === 'string')
-  const words = typeof input.description === 'string' ? input.description : target ? short(target) : ''
-  return words ? (typeof input.description === 'string' ? words : `${name} ${words}`) : name
-}
-
-/** Text as a terminal may show it: no escape codes, tabs as spaces, and only so much. */
-export const clean = (text: string, most: number): string => {
-  // eslint-disable-next-line no-control-regex
-  const plain = text.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, '').replace(/\t/g, '  ').replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/g, '').trim()
-  return plain.length > most ? `${plain.slice(0, most)}…` : plain
-}
-
-/** The whole of a call: its command, path or question. */
-export function fullOf(input: Record<string, unknown>): string {
-  const say = ['command', 'file_path', 'notebook_path', 'url', 'query', 'pattern', 'skill', 'prompt'].map(k => input[k]).find((v): v is string => typeof v === 'string')
-  const where = typeof input.pattern === 'string' && typeof input.path === 'string' ? `  in ${input.path}` : ''
-  return say ? clean(say, 600) + where : ''
-}
-
-/** What `/swarm <task>` asks of Claude. */
-export const brief = (task: string): string =>
-  [
-    task,
-    '',
-    'Work on this as a swarm: I am asking for several agents in parallel.',
-    '- Split it into 2 to 6 pieces that can be done independently, each owning its own files. Say the split in one short list first.',
-    '- Report the plan with the savvy-progress `progress` tool if it is there, each task title equal to the agent description you will use.',
-    '- Start the independent pieces together, in one message. Keep each description under six words: it names the bee.',
-    '- Tell each agent which paths it owns, what done looks like, and to report its steps with the savvy-progress `step` tool if it is there.',
-    '- If a piece depends on another, start it when that one is done. If the task is too small to split, say so and do it yourself.',
-    '- Read each result and its diff before you accept it, then finish with one summary.',
-  ].join('\n')
+/** Until the crew takes one more bow. */
+let encore: Timer | null = null
 
 async function note($: EngineInterface, e: Omit<SwarmEvent, 'at'>): Promise<void> {
   const at = await $.clock.now()
   await update($, eventsAtom, list => addEvent(list, { ...e, at }))
   await wake($)
-}
-
-/** The run on show: the session's own, or the sample. */
-async function shown($: EngineInterface): Promise<readonly SwarmEvent[]> {
-  return (await read($, demoAtom)) ? DEMO : read($, eventsAtom)
 }
 
 /** Open the hive beside the chat, live. */
@@ -119,30 +81,41 @@ async function openBeside($: EngineInterface): Promise<boolean> {
 }
 
 async function pick($: EngineInterface, id: string | null): Promise<void> {
+  main.touchedAt = await $.clock.now()
   await update($, unfoldedAtom, () => [])
   await update($, overAtom, () => null)
   await update($, pickedAtom, () => id)
   await wake($)
 }
 
-async function isOnScreen($: EngineInterface): Promise<boolean> {
-  return $.ui.panes().then(list => list.some(p => p.id === PANE && p.isShown), () => false)
-}
-
 function stop(): void {
   timer?.cancel()
-  timer = null
+  encore?.cancel()
+  timer = encore = null
 }
 
 async function tick($: EngineInterface): Promise<void> {
+  if (!(await isOnScreen($))) return stop()
+  const show = await read($, showAtom)
+  if (show && show.kind !== 'off' && (await read($, pickedAtom)) === null) {
+    const next = await beat($, show)
+    if (next === 'on') return
+    stop()
+    if (next === 'over') return wake($)
+    encore = $.clock.after(next, () => {
+      encore = null
+      void wake($).catch(() => undefined)
+    })
+    return
+  }
   const events = await shown($)
   const isPlaying = await read($, playingAtom)
   const cursor = await read($, cursorAtom)
   const last = events[events.length - 1]
   const isFresh = last !== undefined && (await $.clock.now()) - last.at < 3_000
-  const isLive = cursor === null && (isMainBusy || isFresh || beesAt(events, events.length).some(b => b.status === 'working'))
-  if (!(isPlaying || isLive) || !(await isOnScreen($))) return stop()
-  const frame = await update($, frameAtom, n => n + 1)
+  const isLive = cursor === null && (main.isBusy || isFresh || beesAt(events, events.length).some(b => b.status === 'working'))
+  if (!(isPlaying || isLive)) return stop()
+  const frame = await redraw($)
   if (isPlaying && frame % HOLD === 0) {
     const next = (cursor ?? 0) + 1
     // A replay that catches up is live again.
@@ -153,11 +126,14 @@ async function tick($: EngineInterface): Promise<void> {
 
 /** Start the clock if the hive can be seen; its first tick stops it when nothing moves. */
 async function wake($: EngineInterface): Promise<void> {
-  if (timer !== null || !(await isOnScreen($)) || timer !== null) return
-  timer = $.clock.every(FRAME_MS, () => void tick($).catch(stop))
+  if (timer !== null || encore !== null || !(await isOnScreen($))) return
+  const isShow = showNow(await read($, showAtom), await $.clock.now()) !== null
+  if (timer !== null) return
+  timer = $.clock.every(isShow ? SHOW_FRAME_MS : FRAME_MS, () => void tick($).catch(stop))
 }
 
 async function seek($: EngineInterface, to: number | null): Promise<void> {
+  main.touchedAt = await $.clock.now()
   const n = (await shown($)).length
   await update($, playingAtom, () => false)
   await update($, cursorAtom, () => (to === null || to >= n ? null : Math.max(0, to)))
@@ -187,10 +163,12 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     const started = await next(e)
     stop()
+    dropCurtain()
+    await lookAtTerminal($)
     const isOpen = await $.ui.panes().then(list => list.some(p => p.id === PANE && p.isPlaced), () => false)
     await update($, isOpenAtom, () => isOpen)
     await $.command
-      .register({ name: 'swarm', description: 'Watch your agents as a hive, or give a task to split across several', argumentHint: '[task | side | demo | clear]' })
+      .register({ name: 'swarm', description: 'Watch your agents as a hive, or give a task to split across several', argumentHint: '[task | side | demo | bow | all | clear]' })
       .catch(() => undefined)
     await $.tool
       .register({
@@ -230,18 +208,25 @@ export const register: Register = on => {
     }
     const isDemo = args === 'demo'
     await pick($, null)
+    if (isDemo || (await read($, demoAtom))) await update($, showAtom, () => null)
     await update($, demoAtom, () => isDemo)
+    if (args === 'all') {
+      await update($, actAtom, () => 0)
+      await update($, showAtom, () => ({ kind: 'off' as const, since: 0, cast: [] }))
+    }
+    if (args === 'bow' && !(await callCrew($))) return { text: 'Nobody has finished yet. /swarm demo plays a sample run, bow and all.' }
+    stop()
     await update($, cursorAtom, () => (isDemo ? 0 : null))
     await update($, playingAtom, () => isDemo)
     if (!isDemo) await update($, modeAtom, () => 'swarm')
-    const isSide = args === 'side'
+    const isSide = args === 'side' || args === 'bow' || args === 'all'
     // A task is best watched beside the chat; the hive alone gets the whole window.
     const hasTask = args !== '' && !isSide && !isDemo
     await update($, isOpenAtom, () => true)
     await $.ui.open({ id: PANE, title: 'Hive', closeOnEscape: true, rows: 40, columns: 72, ...(isSide || hasTask ? {} : { placement: 'full' as const, focus: true as const }) })
     await wake($)
     if (isDemo) return { text: 'A sample run is playing. Escape goes back to the chat.' }
-    if (!hasTask) return { text: isSide ? 'The hive is open beside the chat.' : 'The hive is open. Escape goes back to the chat.' }
+    if (!hasTask) return { text: args === 'bow' ? 'The crew takes a bow.' : args === 'all' ? 'Everyone is back in the hive.' : isSide ? 'The hive is open beside the chat.' : 'The hive is open. Escape goes back to the chat.' }
     $.clock.after(0, () => void $.prompt.submit({ text: brief(args), asUser: true }).catch(() => $.ui.toast('The swarm could not start.')))
     return { text: 'Swarm started. Each agent gets a cell as it sets off.' }
   })
@@ -255,6 +240,8 @@ export const register: Register = on => {
   on('agent.spawn', async ($, e, next) => {
     const started = await next(e)
     if (started.deny === undefined && started.agentId) {
+      await onWork($).catch(() => undefined)
+      if (await read($, demoAtom)) await update($, showAtom, () => null).catch(() => undefined)
       await update($, demoAtom, () => false).catch(() => undefined)
       await update($, modeAtom, () => 'swarm').catch(() => undefined)
     }
@@ -267,6 +254,8 @@ export const register: Register = on => {
     if (e.tool === 'SendMessage' && typeof input.to === 'string') void note($, { kind: 'message', id: input.to.split(' ')[0]!, text: '' }).catch(() => undefined)
     if (OWN.test(e.tool) && e.tool !== STEP) return next(e)
     const id = e.agentId ?? 'main'
+    // A turn that began before this module was loaded again.
+    if (id === 'main') main.isBusy = true
     if (e.tool === STEP) {
       if (!e.agentId) return next(e)
       const num = (v: unknown): number | undefined => (typeof v === 'number' && v >= 0 ? v : undefined)
@@ -313,7 +302,9 @@ export const register: Register = on => {
 
   on('turn.start', async ($, e, next) => {
     if (e.agentId === undefined) {
-      isMainBusy = true
+      main.isBusy = true
+      await onWork($).catch(() => undefined)
+      stop()
       void wake($).catch(() => undefined)
     }
     return next(e)
@@ -322,9 +313,10 @@ export const register: Register = on => {
   on('turn.complete', async ($, e, next) => {
     const done = await next(e)
     if (e.agentId === undefined) {
-      isMainBusy = false
+      main.isBusy = false
+      main.restedAt = await $.clock.now()
       // Drawn once more, so the hive says so.
-      await update($, frameAtom, n => n + 1).catch(() => undefined)
+      await redraw($).catch(() => undefined)
     }
     if (e.agentId) await note($, { kind: e.reason === 'answer' ? 'done' : 'failed', id: e.agentId, text: '', full: clean((typeof done?.text === 'string' && done.text) || e.answer || '', 6000) }).catch(() => undefined)
     return done
@@ -352,8 +344,11 @@ export const register: Register = on => {
     const working = bees.filter(b => b.status === 'working').length
     const done = bees.filter(b => b.status === 'done').length
     const files = [...queen.files.map(path => ({ path, by: 'Main session' })), ...bees.flatMap(b => b.files.map(path => ({ path, by: b.title })))]
-    const isBusy = working > 0 || (cursor === null && !isDemo && isMainBusy)
-    if (timer === null && (isBusy || isPlaying)) $.clock.after(0, () => void wake($).catch(() => undefined))
+    const isBusy = working > 0 || (cursor === null && !isDemo && main.isBusy)
+    const now = await $.clock.now()
+    const picked = await read($, pickedAtom)
+    const call = picked === null && cursor === null ? showNow(await read($, showAtom), now) : null
+    if (timer === null && encore === null && (isBusy || isPlaying || call !== null)) $.clock.after(0, () => void wake($).catch(() => undefined))
 
     const columns = Math.max(30, Math.min(200, e.props.bodyColumns))
     const isShort = e.props.scroll.bodyRows < 34
@@ -372,6 +367,10 @@ export const register: Register = on => {
     const listed = isBeside ? Math.min(files.length, Math.max(4, beside.rows - 2)) : isDrawn(under(below)) || !isDrawn(under(0)) ? below : 0
     const canvas = isBeside ? beside : under(listed)
     const { rows } = canvas
+
+    const stage = sceneBox(columns - 2, e.props.scroll.bodyRows - helpRows - 8)
+    // All done and nothing left to start: a minute from now the crew takes its bow.
+    if (stage && done > 0 && working === 0 && queued.length === 0 && !main.isBusy && call === null && picked === null && cursor === null) awaitCurtain($)
 
     const chip = (text: string, color: string, fill: string): JSX.Element => (
       <Text color={color} backgroundColor={fill} bold>
@@ -411,7 +410,8 @@ export const register: Register = on => {
       </Box>
     )
 
-    if (cells.length === 0 && !isSolo && events.length === 0) {
+    // Nothing has happened yet: not so when a crew has just left, or the person is on a page.
+    if (cells.length === 0 && !isSolo && events.length === 0 && picked === null && (isDemo || (await read($, actAtom)) === 0)) {
       return (
         <Box flexDirection="column" rowGap={1}>
           {head}
@@ -427,9 +427,8 @@ export const register: Register = on => {
       )
     }
 
-    const picked = await read($, pickedAtom)
     const open = picked === null ? undefined : cells.find(c => c.key === picked)
-    const page = picked === null ? null : pageOf(events, count, picked, isMainBusy && cursor === null && !isDemo)
+    const page = picked === null ? null : pageOf(...(cursor === null && !isDemo ? [await read($, eventsAtom), Infinity] as const : [events, count] as const), picked, main.isBusy && cursor === null && !isDemo)
     const goTo = (id: string | null): void => void pick($, id).catch(() => undefined)
     if (page) {
       const lastAt = events[Math.max(0, count - 1)]?.at ?? 0
@@ -437,7 +436,7 @@ export const register: Register = on => {
         page,
         crew: bees,
         columns: Math.min(120, e.props.bodyColumns),
-        now: cursor === null && !isDemo ? await $.clock.now() : lastAt,
+        now: cursor === null && !isDemo ? now : lastAt,
         frame,
         unfolded: await read($, unfoldedAtom),
         pick: goTo,
@@ -447,12 +446,22 @@ export const register: Register = on => {
     }
     if (open) return groupView(ui, { title: open.title, bees: open.bees, queued: open.isQueued ? (open.key === 'queued' ? queued.map(q => q.title) : [open.title]) : [], pick: goTo })
 
-    const lights = new Map([...lit(events, count, cursor === null ? await $.clock.now() : null)].map(([id, x]) => [id, { isHome: x.kind !== 'start' && x.kind !== 'message' }]))
+    const lights = new Map([...lit(events, count, cursor === null ? now : null)].map(([id, x]) => [id, { isHome: x.kind !== 'start' && x.kind !== 'message' }]))
+    const since = Math.max(0, Math.round(((events[Math.max(0, count - 1)]?.at ?? 0) - (events[0]?.at ?? 0)) / 1000))
+    const spent = `${Math.floor(since / 60)}m ${String(since % 60).padStart(2, '0')}s`
+    if (call?.phase.stage === 'scene' && stage) {
+      const sum = `${done} ${done === 1 ? 'agent' : 'agents'} done · ${files.length} ${files.length === 1 ? 'file' : 'files'} made · ${spent}`
+      return (
+        <Box flexDirection="column">
+          {head}
+          {sceneView(ui, { show: call.show, kind: call.kind, phase: call.phase, size: stage, over: await read($, overAtom), sum, back: () => void endShow($).then(() => stop()).catch(() => undefined) })}
+          {help}
+        </Box>
+      )
+    }
     const { r, at: middle, seats } = layout(canvas.columns, rows, cells.length)
     const spots = [{ key: 'main', ...middle }, ...cells.map((c, i) => ({ key: c.key, ...seats[i]! }))]
     const over = await read($, overAtom)
-    const at = events[Math.max(0, count - 1)]?.at ?? 0
-    const since = Math.max(0, Math.round((at - (events[0]?.at ?? 0)) / 1000))
     const key = (id: string, glyph: string, label: string, press: () => Promise<unknown>): JSX.Element => (
       <Button key={id} label={label} plain onPress={press}>
         <Text color={FG} backgroundColor="#303030" bold>
@@ -503,7 +512,7 @@ export const register: Register = on => {
               </Button>
             ))}
           </Box>
-          <Text color={MUTED}>{`${count}/${events.length} · ${Math.floor(since / 60)}m ${String(since % 60).padStart(2, '0')}s`}</Text>
+          <Text color={MUTED}>{`${count}/${events.length} · ${spent}`}</Text>
         </Box>
         <Box key="swarm-hive" marginTop={1} flexDirection="row" justifyContent="center" gap={3}>
           {r >= SMALLEST ? (
@@ -512,7 +521,7 @@ export const register: Register = on => {
               key="hive"
               columns={canvas.columns}
               rows={rows}
-              cells={drawHive({
+              cells={call && stage && call.phase.fold > 0 ? drawFold({ columns: canvas.columns, rows, cells, fold: call.phase.fold }) : drawHive({
                 columns: canvas.columns,
                 rows,
                 cells,

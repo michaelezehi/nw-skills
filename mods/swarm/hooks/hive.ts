@@ -1,7 +1,7 @@
 // The hive as terminal cells: two square pixels to a cell in half blocks, with words set over them.
 import type { Cell } from './events'
 import { CREW_W, SIZES, coatOf, crab, littleCrab } from './crew'
-import type { Pose, Size } from './crew'
+import type { Layer, Pose, Size } from './crew'
 import { shortType } from './events'
 
 const CLEAR = 0x01000000
@@ -16,7 +16,7 @@ function base64(bytes: Uint8Array): string {
   return out.join('')
 }
 
-const mix = (a: number, b: number, t: number): number => {
+export const mix = (a: number, b: number, t: number): number => {
   const ch = (s: number) => Math.round(((a >> s) & 255) * (1 - t) + ((b >> s) & 255) * t)
   return (ch(16) << 16) | (ch(8) << 8) | ch(0)
 }
@@ -57,11 +57,24 @@ export class Canvas {
   crew(type: string, pose: Pose, frame: number, x: number, y: number, size: Size = 'full'): void {
     const left = Math.round(x - SIZES[size].w / 2)
     const top = Math.round(y - SIZES[size].h / 2)
-    for (const l of size === 'full' ? crab(type, pose, frame) : littleCrab(type, pose, frame, size)) this.sprite(l.art, l.inks, left + l.x, top + l.y)
+    this.put(size === 'full' ? crab(type, pose, frame) : littleCrab(type, pose, frame, size), left, top)
+  }
+
+  put(layers: readonly Layer[], left: number, top: number): void {
+    for (const l of layers) this.sprite(l.art, l.inks, left + l.x, top + l.y)
+  }
+
+  /** Leaves the bare pane wherever `isKept` says no. */
+  mask(isKept: (x: number, y: number) => boolean): void {
+    for (let i = 0; i < this.px.length; i++) if (!isKept(i % this.columns, Math.floor(i / this.columns))) this.px[i] = -1
   }
 
   private sprite(art: readonly string[], inks: Readonly<Record<string, number>>, left: number, top: number): void {
     art.forEach((row, j) => [...row].forEach((ch, i) => inks[ch] !== undefined && this.dot(left + i, top + j, inks[ch]!)))
+  }
+
+  recolor(to: (color: number) => number): void {
+    for (let i = 0; i < this.px.length; i++) if (this.px[i]! >= 0) this.px[i] = to(this.px[i]!)
   }
 
   cells(): string {
@@ -81,19 +94,19 @@ export class Canvas {
   }
 }
 
-const GREEN = 0x87c36b
-const RED = 0xff8787
-const EDGE = 0x44445a
-const FILL = 0x23232f
-const FILL_DONE = 0x25332b
-const FILL_QUEEN = 0x2b2938
+export const GREEN = 0x87c36b
+export const RED = 0xff8787
+export const EDGE = 0x44445a
+export const FILL = 0x23232f
+export const FILL_DONE = 0x25332b
+export const FILL_QUEEN = 0x2b2938
 const BLUE = 0x5f87d7
 const AMBER = 0xd7a83f
 const FG = 0xe4e4f0
 const MUTED = 0x8e8ea6
 const HONEY = 0xffc040
 
-const SIN60 = Math.sqrt(3) / 2
+export const SIN60 = Math.sqrt(3) / 2
 /** Where the cells stand round the main one, in radii, for each count: always even, left and right. */
 const [UP_LEFT, UP_RIGHT, LOW_LEFT, LOW_RIGHT, ABOVE, BELOW]: readonly [number, number][] = [
   [-1.5, -SIN60],
@@ -168,9 +181,9 @@ export function pack(r: number, count: number, lines = 2): Point[] {
 }
 
 /** Who is at work first, then who stopped early: those are the ones to see where not all fit. */
-const RANK = { working: 0, failed: 1, done: 2 } as const
+export const RANK = { working: 0, failed: 1, done: 2 } as const
 
-function hexagon(c: Canvas, at: Point, r: number, fill: number, edge: (t: number) => number): void {
+export function hexagon(c: Canvas, at: Point, r: number, fill: number, edge: (t: number) => number): void {
   const h = r * SIN60
   for (let y = -h; y <= h; y++) {
     const half = r - Math.abs(y) / (2 * SIN60)
